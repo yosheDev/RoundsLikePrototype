@@ -317,13 +317,13 @@ void AFPSPlayerController::SetDisplayHUD(bool bShouldDisplay)
 	}
 }
 
-void AFPSPlayerController::Client_PresentMatchState_Implementation(FGamePlayerData PlayerOneData, FGamePlayerData PlayerTwoData, uint8 CurrentLoserID)
+void AFPSPlayerController::Client_PresentMatchState_Implementation(FGamePlayerData PlayerOneData, FGamePlayerData PlayerTwoData, uint8 CurrentLoserID, bool IsFullPoint)
 {
 	UE_LOG(LogTemp, Log, TEXT("PresentationLog: FPSPlayerController::PresentMatchState()"));
 
 	if (AFPSHudController* HUD = Cast<AFPSHudController>(GetHUD()))
 	{
-		HUD->PresentMatchState(PlayerOneData, PlayerTwoData, CurrentLoserID);
+		HUD->PresentMatchState(PlayerOneData, PlayerTwoData, CurrentLoserID, IsFullPoint);
 	}
 }
 #pragma endregion

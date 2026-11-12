@@ -387,7 +387,9 @@ void AFPSGameMode::OnPlayerDefeated(APlayerController* Loser)
 	}
 
 	AFPSPlayerState* LosingPlayer = Loser->GetPlayerState<AFPSPlayerState>();
-	
+	// Assign loser.
+	FPSGameState->CurrentLoserState = LosingPlayer;
+
 	UE_LOG(LogTemp, Log,
 		TEXT("MatchLog: LosingPlayer: %s | PlayerOne: %s | PlayerTwo: %s"),
 		*GetNameSafe(LosingPlayer),
@@ -431,9 +433,6 @@ void AFPSGameMode::OnPlayerDefeated(APlayerController* Loser)
 
 	#pragma region Round Over, Assign Loser and Award Points to Winner
 
-	// Assign loser.
-	FPSGameState->CurrentLoserState = LosingPlayer;
-
 	bool bMatchEnd = false;
 
 	// Award points and determine if match is over.
@@ -444,6 +443,7 @@ void AFPSGameMode::OnPlayerDefeated(APlayerController* Loser)
 		if (FPSGameState->PlayerTwoWins >= WinsRequired)
 		{
 			bMatchEnd = true;
+			FPSGameState->RoundWinHistory.Empty();
 			FPSGameState->MatchWinnerState = FPSGameState->PlayerTwo;
 		}
 	}
@@ -454,6 +454,7 @@ void AFPSGameMode::OnPlayerDefeated(APlayerController* Loser)
 		if (FPSGameState->PlayerOneWins >= WinsRequired)
 		{
 			bMatchEnd = true;
+			FPSGameState->RoundWinHistory.Empty();
 			FPSGameState->MatchWinnerState = FPSGameState->PlayerOne;
 		}
 	}
@@ -517,12 +518,12 @@ void AFPSGameMode::NotifyRoundEndComplete(AFPSPlayerController* PlayerController
 
 		if (bSeriesComplete)
 		{
-			PresentMatchState();
+			PresentMatchState(true);
 		}
 		else
 		{
-			// TO DO EVENTUALLY: Present match state here but for round wins not total wins.
-			SetMatchPhase(EMatchPhase::RoundStarting);
+			PresentMatchState(false);
+			FPSGameState->RoundWinHistory.Add((FPSGameState->CurrentLoserState == FPSGameState->PlayerOne) ? 1 : 0);
 		}
 		
 	}
@@ -600,10 +601,10 @@ void AFPSGameMode::NotifyLoadingAnimationFinished(AFPSPlayerController* PlayerCo
 
 #pragma region Presentation
 
-void AFPSGameMode::PresentMatchState()
+void AFPSGameMode::PresentMatchState(bool IsFullPoint)
 {
 	// Player controllers need to react and then display the state themselves locally.
-	FPSGameState->HandlePresentMatchState();
+	FPSGameState->HandlePresentMatchState(IsFullPoint);
 }
 
 #pragma endregion

@@ -52,6 +52,7 @@ void AFPSGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
     DOREPLIFETIME(AFPSGameState, PlayerTwoWins);
     DOREPLIFETIME(AFPSGameState, PlayerOneRoundWins);
     DOREPLIFETIME(AFPSGameState, PlayerTwoRoundWins);
+    DOREPLIFETIME(AFPSGameState, RoundWinHistory);
 }
 
 #pragma region Loading Process
@@ -141,14 +142,14 @@ void AFPSGameState::HandleMatchPhaseChanged()
 }
 
 // Tells local controllers to display the match state.
-void AFPSGameState::HandlePresentMatchState()
+void AFPSGameState::HandlePresentMatchState(bool IsFullPoint)
 {
     for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
     {
         if (AFPSPlayerController* PC = Cast<AFPSPlayerController>(*It))
         {
             UE_LOG(LogTemp, Log, TEXT("PresentationLog: FPSGameState: Presenting Match State on [%s]"), *PC->GetName());
-            PC->Client_PresentMatchState(MakePlayerData(0), MakePlayerData(1), (CurrentLoserState == PlayerOne ? 0 : 1));
+            PC->Client_PresentMatchState(MakePlayerData(0), MakePlayerData(1), (CurrentLoserState == PlayerOne ? 0 : 1), IsFullPoint);
         }
     }
 }
@@ -184,6 +185,7 @@ void AFPSGameState::UpdateMatchSubsystem()
     NewData.PlayerTwoRoundWins = PlayerTwoRoundWins;
     NewData.PlayerOneId = IsValid(PlayerOne) ? PlayerOne->GetPlayerId() : MatchSubsystem->MatchData.PlayerOneId;
     NewData.PlayerTwoId = IsValid(PlayerTwo) ? PlayerTwo->GetPlayerId() : MatchSubsystem->MatchData.PlayerTwoId;
+    NewData.RoundWinHistory = RoundWinHistory;
 
     MatchSubsystem->SetMatchData(NewData);
     UE_LOG(LogTemp, Log, TEXT("MatchLog: MatchSubsystem is updated."));
@@ -203,6 +205,7 @@ void AFPSGameState::InitializeMatchData()
     PlayerTwoWins = NewData.PlayerTwoWins;
     PlayerOneRoundWins = NewData.PlayerOneRoundWins;
     PlayerTwoRoundWins = NewData.PlayerTwoRoundWins;
+    RoundWinHistory = NewData.RoundWinHistory;
 
     UE_LOG(LogTemp, Log, TEXT("MatchLog: Initialized MatchData on GameState from Subsystem Data."));
 }

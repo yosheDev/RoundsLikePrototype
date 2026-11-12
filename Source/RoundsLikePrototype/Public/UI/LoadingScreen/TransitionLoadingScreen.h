@@ -61,26 +61,28 @@ public:
 
 private:
 
-	#pragma region Start/Setup Functions For Intro/Outros Of Differing Load Types
-	// These can be filtered and called from StartIntro().
-	// Intro dispatch
+	#pragma region Arena Load Transition
 	void StartArenaTravelIntro();
-	void StartConnectingIntro();
+
+	void StartArenaTravelOutro();
+	#pragma endregion
+
+	#pragma region Menu Transition
 	void StartReturningToMenuIntro();
 
-	// Outro dispatch
-	void StartArenaTravelOutro();
-	void StartConnectingOutro();
 	void StartReturningToMenuOutro();
+	#pragma endregion
 
+	#pragma region Connecting Transition
+	void StartConnectingIntro();
+
+	void StartConnectingOutro();
+	#pragma endregion
+
+	#pragma region Sticker Functions
 	// Shared sticker functionality
 	void SetupStickerIntro();
 	void SetupStickerOutro();
-	#pragma endregion
-
-	// Required to delay intro 1 tick so geometry can setup and canvas size is known.
-	FTimerHandle IntroSetupTimerHandle;
-	void SetupIntro();
 
 	struct FStickerPlacement
 	{
@@ -100,4 +102,7 @@ private:
 
 	void SpawnNextSticker();
 	void RemoveNextSticker();
+	#pragma endregion
+
+	
 };

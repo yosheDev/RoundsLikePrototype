@@ -43,39 +43,43 @@ struct FMatchData
 {
 	GENERATED_BODY()
 
-	UPROPERTY()
+	UPROPERTY(BlueprintReadOnly)
 	EMatchPhase MatchPhase = EMatchPhase::RoundStarting; // When this is "Waiting For Players" Server cannot move but client can. No proper functionality there yet.
 
-	UPROPERTY()
+	UPROPERTY(BlueprintReadOnly)
 	uint8 RoundNumber = 1;
 
-	UPROPERTY()
+	UPROPERTY(BlueprintReadOnly)
 	TObjectPtr<AFPSPlayerState> PlayerOne = nullptr;
 
-	UPROPERTY()
+	UPROPERTY(BlueprintReadOnly)
 	TObjectPtr<AFPSPlayerState> PlayerTwo = nullptr;
 
-	UPROPERTY()
+	UPROPERTY(BlueprintReadOnly)
 	int32 PlayerOneId = INDEX_NONE;
 
-	UPROPERTY()
+	UPROPERTY(BlueprintReadOnly)
 	int32 PlayerTwoId = INDEX_NONE;
 
 	// Number of rounds player one has won.
-	UPROPERTY()
+	UPROPERTY(BlueprintReadOnly)
 	uint8 PlayerOneWins = 0;
 
 	// Number of rounds player two has won.
-	UPROPERTY()
+	UPROPERTY(BlueprintReadOnly)
 	uint8 PlayerTwoWins = 0;
 
 	// Number of wins player one has in ONLY the current round.
-	UPROPERTY()
+	UPROPERTY(BlueprintReadOnly)
 	uint8 PlayerOneRoundWins = 0;
 
 	// Number of wins player two has in ONLY the current round.
-	UPROPERTY()
+	UPROPERTY(BlueprintReadOnly)
 	uint8 PlayerTwoRoundWins = 0;
+
+	// Win history of current best of 3 round series.
+	UPROPERTY(BlueprintReadOnly)
+	TArray<uint8> RoundWinHistory;
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
@@ -93,7 +97,7 @@ class ROUNDSLIKEPROTOTYPE_API UMatchInstanceSubsystem : public UGameInstanceSubs
 		virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 		virtual void Deinitialize() override;
 
-#pragma region Loading Screen
+	#pragma region Loading Screen
 
 		// Loading Screen Interface
 		virtual bool ShouldShowLoadingScreen(FString& OutReason) const override;
@@ -132,6 +136,7 @@ private:
 		UPROPERTY()
 		FMatchData MatchData;
 
+		UFUNCTION(BlueprintCallable)
 		FMatchData& GetMatchData()
 		{
 			return MatchData;

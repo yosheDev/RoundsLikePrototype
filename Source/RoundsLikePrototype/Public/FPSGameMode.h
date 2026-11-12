@@ -151,6 +151,6 @@ private:
 #pragma region Presentation
 protected:
 	// Plays after a round has ended and displays player scores. Afterwards, either loads into draft or matchend.
-	void PresentMatchState();
+	void PresentMatchState(bool IsFullPoint);
 #pragma endregion
 };

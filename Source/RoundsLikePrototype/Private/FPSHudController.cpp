@@ -135,7 +135,7 @@ UMatchStateDisplayWidget* AFPSHudController::GetMatchStateDisplayWidget()
     }
 }
 
-void AFPSHudController::PresentMatchState(FGamePlayerData PlayerOneData, FGamePlayerData PlayerTwoData, uint8 CurrentLoserID)
+void AFPSHudController::PresentMatchState(FGamePlayerData PlayerOneData, FGamePlayerData PlayerTwoData, uint8 CurrentLoserID, bool IsFullPoint)
 {
     UE_LOG(LogTemp, Log, TEXT("PresentationLog: FPSHudController::PresentMatchState()"));
     if (!MatchStateDisplayWidget)
@@ -156,7 +156,7 @@ void AFPSHudController::PresentMatchState(FGamePlayerData PlayerOneData, FGamePl
     if (MatchStateDisplayWidget)
     {
         MatchStateDisplayWidget->SetVisibility(ESlateVisibility::Visible);
-        MatchStateDisplayWidget->UpdateMatchStateDisplay(PlayerOneData, PlayerTwoData, CurrentLoserID);
+        MatchStateDisplayWidget->UpdateMatchStateDisplay(PlayerOneData, PlayerTwoData, CurrentLoserID, IsFullPoint);
     }
     else
     {

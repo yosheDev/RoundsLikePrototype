@@ -92,6 +92,10 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Match", Replicated)
     uint8 PlayerTwoRoundWins = 0;
 
+    // Win history of current best of 3 round series.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Match", Replicated)
+    TArray<uint8> RoundWinHistory;
+
     UFUNCTION(BlueprintCallable, Category = "Match")
     void UpdateMatchSubsystem();
 
@@ -105,7 +109,7 @@ public:
     UPROPERTY()
     TObjectPtr<UMatchEconomyComponent> EconomyComponent;
 
-#pragma region Loading Process
+    #pragma region Loading Process
 
     UPROPERTY(ReplicatedUsing = OnRep_LoadingScreenType)
     EMatchLoadingScreenType LoadingScreenType;
@@ -133,7 +137,7 @@ public:
 
     virtual bool ShouldShowLoadingScreen(FString& OutReason) const override;
 
-#pragma endregion
+    #pragma endregion
 
 public:
 
@@ -147,12 +151,12 @@ protected:
     UFUNCTION()
     void OnRep_CurrentLoserState();
 
-#pragma region Presentation
+    #pragma region Presentation
 public:
 
     UFUNCTION()
-    void HandlePresentMatchState();
-#pragma endregion
+    void HandlePresentMatchState(bool IsFullPoint = false);
+    #pragma endregion
 
 #pragma region Kill Slowdown
 public:
