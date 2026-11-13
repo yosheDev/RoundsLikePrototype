@@ -7,8 +7,10 @@
 #include "FPSGameState.h"
 #include "MatchStateDisplayWidget.generated.h"
 
-class UTextBlock;
 class UCanvasPanel;
+class UTextBlock;
+class UImage;
+
 
 UCLASS()
 class ROUNDSLIKEPROTOTYPE_API UMatchStateDisplayWidget : public UUserWidget
@@ -27,10 +29,16 @@ public:
 	UTextBlock* PlayerOnePoints;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (BindWidget))
+	UImage* IMGPlayerOnePoints;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (BindWidget))
 	UTextBlock* PlayerTwoName;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (BindWidget))
 	UTextBlock* PlayerTwoPoints;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (BindWidget))
+	UImage* IMGPlayerTwoPoints;
 #pragma endregion
 
 public:

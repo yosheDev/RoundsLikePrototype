@@ -280,14 +280,20 @@ void AProjectileWeapon::SpawnProjectile(
 
 void AProjectileWeapon::PlayPrimaryFireCameraShake(float ShakeScale)
 {
-	if (!CameraShakeClass) return;
+	if (!CameraShakeClass || FMath::IsNaN(ShakeScale)) return;
 
-	if (UWorld* World = GetWorld())
+	APawn* OwnerPawn = Cast<APawn>(GetOwner());
+	if (!OwnerPawn || !OwnerPawn->IsLocallyControlled())
 	{
-		APlayerController* LocalPC = World->GetFirstPlayerController();
-		if (LocalPC && LocalPC->PlayerCameraManager)
+		return;
+	}
+
+	if (APlayerController* LocalPC = Cast<APlayerController>(OwnerPawn->GetController()))
+	{
+		if (LocalPC->PlayerCameraManager)
 		{
-			LocalPC->PlayerCameraManager->StartCameraShake(CameraShakeClass, ShakeScale);
+			// This causes stutter on first shot only?
+			LocalPC->PlayerCameraManager->StartCameraShake(CameraShakeClass, FMath::Max(.001f, ShakeScale));
 		}
 	}
 }

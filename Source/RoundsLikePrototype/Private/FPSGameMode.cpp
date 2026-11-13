@@ -477,6 +477,7 @@ void AFPSGameMode::StartDraft()
 	FPSGameState->EconomyComponent->InitializeBottlecapAllocations();
 	GenerateAbilityChoices();
 	SetMatchPhase(EMatchPhase::AbilityDraft);
+	SetPlayersControlEnabled(false);
 }
 
 void AFPSGameMode::PlayerFinishedDraft(AFPSPlayerController* PC)
@@ -678,7 +679,7 @@ void AFPSGameMode::SetPlayersControlEnabled(bool bEnabled)
 		{
 			if (AFPSCharacter* Character = Cast<AFPSCharacter>(PC->GetPawn()))
 			{
-				Character->SetCanControl(true);
+				Character->SetCanControl(bEnabled);
 			}
 		}
 	}
