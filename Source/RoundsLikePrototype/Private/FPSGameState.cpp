@@ -298,7 +298,7 @@ void AFPSGameState::UpdateKillSlowdown()
     }
 
     // Evaluate the curve.
-    const float NewTimeDilation = KillSlowdownCurve->GetFloatValue(ElapsedTime);
+    const float NewTimeDilation = KillSlowdownCurve->GetFloatValue(FMath::GetMappedRangeValueClamped(FVector2D(0.0f, KillSlowdownDuration), FVector2D(0.0f, 1.0f), ElapsedTime));
 
     UGameplayStatics::SetGlobalTimeDilation(this, FMath::Max(NewTimeDilation, 0.01f));
 }

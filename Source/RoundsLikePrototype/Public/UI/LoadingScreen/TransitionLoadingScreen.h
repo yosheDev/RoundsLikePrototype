@@ -59,27 +59,34 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Loading Screen | Stickers")
 	int32 GridRows = 6;
 
-private:
+public:
 
 	#pragma region Arena Load Transition
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Loading Screen | Arena Travel")
 	void StartArenaTravelIntro();
 
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Loading Screen | Arena Travel")
 	void StartArenaTravelOutro();
 	#pragma endregion
 
 	#pragma region Menu Transition
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Loading Screen | Menu Travel")
 	void StartReturningToMenuIntro();
 
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Loading Screen | Menu Travel")
 	void StartReturningToMenuOutro();
 	#pragma endregion
 
 	#pragma region Connecting Transition
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Loading Screen | Connection")
 	void StartConnectingIntro();
 
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Loading Screen | Connection")
 	void StartConnectingOutro();
 	#pragma endregion
 
 	#pragma region Sticker Functions
+private:
 	// Shared sticker functionality
 	void SetupStickerIntro();
 	void SetupStickerOutro();

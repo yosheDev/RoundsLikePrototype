@@ -174,7 +174,7 @@ protected:
 
     // How long the slowdown effect lasts (real-world seconds).
     UPROPERTY(EditDefaultsOnly, Category = "Kill Effects")
-    float KillSlowdownDuration = 1.0f;
+    float KillSlowdownDuration = 2.0f;
 
     // Starts the effect on the server and all clients.
     UFUNCTION(NetMulticast, Reliable)

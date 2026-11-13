@@ -72,39 +72,39 @@ void UTransitionLoadingScreen::StartOutro_Implementation()
 }
 
 #pragma region Arena Load Transition
-void UTransitionLoadingScreen::StartArenaTravelIntro()
+void UTransitionLoadingScreen::StartArenaTravelIntro_Implementation()
 {
 	// Defer setup until next tick so that geometry for widget is calculated.
 	GetWorld()->GetTimerManager().SetTimerForNextTick(this, &UTransitionLoadingScreen::SetupStickerIntro);
 }
 
-void UTransitionLoadingScreen::StartArenaTravelOutro()
+void UTransitionLoadingScreen::StartArenaTravelOutro_Implementation()
 {
 	SetupStickerOutro();
 }
 #pragma endregion
 
 #pragma region Menu Travel Transition
-void UTransitionLoadingScreen::StartReturningToMenuIntro()
+void UTransitionLoadingScreen::StartReturningToMenuIntro_Implementation()
 {
 	// Defer setup until next tick so that geometry for widget is calculated.
 	GetWorld()->GetTimerManager().SetTimerForNextTick(this, &UTransitionLoadingScreen::SetupStickerIntro);
 }
 
-void UTransitionLoadingScreen::StartReturningToMenuOutro()
+void UTransitionLoadingScreen::StartReturningToMenuOutro_Implementation()
 {
 	SetupStickerOutro();
 }
 #pragma endregion
 
 #pragma region Connecting Transition
-void UTransitionLoadingScreen::StartConnectingIntro()
+void UTransitionLoadingScreen::StartConnectingIntro_Implementation()
 {
 	// Defer setup until next tick so that geometry for widget is calculated.
 	GetWorld()->GetTimerManager().SetTimerForNextTick(this, &UTransitionLoadingScreen::SetupStickerIntro);
 }
 
-void UTransitionLoadingScreen::StartConnectingOutro()
+void UTransitionLoadingScreen::StartConnectingOutro_Implementation()
 {
 	SetupStickerOutro();
 }
