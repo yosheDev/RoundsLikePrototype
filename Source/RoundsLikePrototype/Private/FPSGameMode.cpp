@@ -9,6 +9,7 @@
 #include "FPSGameState.h"
 #include "Subsystems/AbilityPoolSubsystem.h"
 #include "GameFramework/PlayerStart.h"
+
 #include "EngineUtils.h"
 #include "Enums/SpawnSide.h"
 #include "AbilitySystemGlobals.h"
@@ -29,31 +30,81 @@ void AFPSGameMode::PostLogin(APlayerController* NewPlayer)
 {
 	Super::PostLogin(NewPlayer);
 
+	if (!IsValid(NewPlayer))
+	{
+		return;
+	}
+
+	if (!IsValid(FPSGameState))
+	{
+		FPSGameState = GetGameState<AFPSGameState>();
+	}
+	if (!IsValid(FPSGameState))
+	{
+		UE_LOG(LogTemp, Error, TEXT("MatchLog: PostLogin - Failed to retrieve FPSGameState."));
+		return;
+	}
+
 	AFPSPlayerState* PS = NewPlayer->GetPlayerState<AFPSPlayerState>();
 	UMatchInstanceSubsystem* MatchSubsystem = GetWorld()->GetGameInstance()->GetSubsystem<UMatchInstanceSubsystem>();
 
-	if (MatchSubsystem->MatchData.PlayerOneId == INDEX_NONE)
+	if (PS == FPSGameState->PlayerOne || PS == FPSGameState->PlayerTwo)
+	{
+		return;
+	}
+
+	// Assign the player to an available slot.
+	if (!IsValid(FPSGameState->PlayerOne))
 	{
 		FPSGameState->PlayerOne = PS;
 	}
-	else if (MatchSubsystem->MatchData.PlayerTwoId == INDEX_NONE)
+	else if (!IsValid(FPSGameState->PlayerTwo))
 	{
 		FPSGameState->PlayerTwo = PS;
 	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("MatchLog: PostLogin - Match is already full."));
+		return;
+	}
 
 	FPSGameState->UpdateMatchSubsystem();
+
+	UE_LOG(LogTemp, Log, TEXT("MatchLog: Player joined. PlayerOne: %s | PlayerTwo: %s"), *GetNameSafe(FPSGameState->PlayerOne), *GetNameSafe(FPSGameState->PlayerTwo));
 }
 
 void AFPSGameMode::Logout(AController* Exiting)
 {
+	AFPSPlayerController* ExitingPlayer = Cast<AFPSPlayerController>(Exiting);
+	AFPSPlayerState* ExitingPS = IsValid(Exiting) ? Exiting->GetPlayerState<AFPSPlayerState>() : nullptr;
+
 	Super::Logout(Exiting);
 
-	if (AFPSPlayerController* ExitingPlayer = Cast<AFPSPlayerController>(Exiting))
+	if (IsValid(ExitingPlayer))
 	{
 		ReadyPlayers.Remove(ExitingPlayer);
 	}
 
-	// Abort the match here.
+	if (!IsValid(FPSGameState))
+	{
+		FPSGameState = GetGameState<AFPSGameState>();
+	}
+
+	if (IsValid(FPSGameState) && IsValid(ExitingPS))
+	{
+		if (FPSGameState->PlayerOne == ExitingPS)
+		{
+			FPSGameState->PlayerOne = nullptr;
+		}
+		else if (FPSGameState->PlayerTwo == ExitingPS)
+		{
+			FPSGameState->PlayerTwo = nullptr;
+		}
+
+		FPSGameState->UpdateMatchSubsystem();
+	}
+
+	// Handle match abandonment here.
 }
 
 void AFPSGameMode::InitGameState()
@@ -77,12 +128,6 @@ void AFPSGameMode::PrepareLoadNextArena()
 	bPlayerOneIsRed = FMath::RandBool();
 	UsedPlayerStarts.Empty();
 
-	if (ArenaMaps.Num() == 0)
-	{
-		UE_LOG(LogTemp, Error, TEXT("Unable to travel to next arena. ArenaMaps container is empty in GameMode instance."));
-		return;
-	}
-
 	ResetReadyPlayers();
 	bHasStartedLoadingOutro = false;
 
@@ -94,9 +139,11 @@ void AFPSGameMode::PrepareLoadNextArena()
 
 void AFPSGameMode::LoadNextArena()
 {
-	const int32 RandomIndex = FMath::RandRange(0, ArenaMaps.Num() - 1);
-
-	PendingArenaMapPath = ArenaMaps[RandomIndex].ToSoftObjectPath().GetLongPackageName();
+	if (!ArenaMapData->GetRandomArenaMapPath(PendingArenaMapPath))
+	{
+		UE_LOG(LogTemp, Error, TEXT("LobbyLog: No valid arena maps found."));
+		return;
+	}
 
 	FPSGameState->SetLoadingScreenState(EMatchLoadingScreenType::ArenaTravel, EMatchLoadingScreenPhase::Loading);
 

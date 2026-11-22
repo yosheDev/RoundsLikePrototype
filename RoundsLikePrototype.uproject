@@ -43,9 +43,16 @@
 			"Enabled": true
 		},
 		{
-    			"Name": "CommonLoadingScreen",
-    			"Enabled": true
+			"Name": "CommonLoadingScreen",
+			"Enabled": true
+		},
+		{
+			"Name": "OnlineSubsystemSteam",
+			"Enabled": true
+		},
+		{
+			"Name": "SteamSockets",
+			"Enabled": true
 		}
-
 	]
 }

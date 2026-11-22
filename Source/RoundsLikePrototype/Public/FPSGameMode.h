@@ -6,6 +6,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "FPSPlayerController.h"
 #include "FPSGameState.h"
+#include "Data/ArenaMaps.h"
 #include "Enums/SpawnSide.h"
 #include "Curves/CurveFloat.h"
 #include "FPSGameMode.generated.h"
@@ -28,7 +29,7 @@ public:
 	uint8 RoundSeriesWinsNeeded = 2;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Default | Maps")
-	TArray<TSoftObjectPtr<UWorld>> ArenaMaps;
+	TObjectPtr<UArenaMapsDataAsset> ArenaMapData;
 
 	UPROPERTY()
 	AFPSGameState* FPSGameState;

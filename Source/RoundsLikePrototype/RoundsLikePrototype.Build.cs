@@ -21,6 +21,8 @@ public class RoundsLikePrototype : ModuleRules
 			"Slate",
 			"SlateCore",
 			"CommonLoadingScreen",
+			"OnlineSubsystem",
+    		"OnlineSubsystemUtils",
             "AdvancedWidgets",
             "GameplayAbilities",
 			"GameplayTags",
@@ -30,6 +32,7 @@ public class RoundsLikePrototype : ModuleRules
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });
+		DynamicallyLoadedModuleNames.Add("OnlineSubsystemSteam");
 
 		PublicIncludePaths.AddRange(new string[] {
 			"RoundsLikePrototype",

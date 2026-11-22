@@ -1,0 +1,266 @@
+// Copyright Jacob Jones 2026
+
+
+#include "LobbyGameMode.h"
+
+#include "FPSGameState.h"
+#include "FPSPlayerState.h"
+#include "Subsystems/MatchInstanceSubsystem.h"
+#include "Data/ArenaMaps.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Engine/GameInstance.h"
+
+AFPSLobbyGameMode::AFPSLobbyGameMode()
+{
+    GameStateClass = AFPSGameState::StaticClass();
+    PlayerStateClass = AFPSPlayerState::StaticClass();
+
+    // Preserve PlayerControllers and PlayerStates when travelling to the arena.
+    bUseSeamlessTravel = true;
+}
+
+void AFPSLobbyGameMode::BeginPlay()
+{
+    Super::BeginPlay();
+
+    if (!HasAuthority())
+    {
+        return;
+    }
+
+    FPSGameState = GetGameState<AFPSGameState>();
+
+    if (!IsValid(FPSGameState))
+    {
+        UE_LOG(LogTemp, Error, TEXT("LobbyLog: AFPSLobbyGameMode could not find AFPSGameState."));
+        return;
+    }
+
+    UMatchInstanceSubsystem* MatchSubsystem = GetGameInstance()->GetSubsystem<UMatchInstanceSubsystem>();
+
+    if (!IsValid(MatchSubsystem))
+    {
+        UE_LOG(LogTemp, Error, TEXT("LobbyLog: Could not find MatchInstanceSubsystem."));
+        return;
+    }
+
+    // Start this lobby with fresh match data.
+    MatchSubsystem->InitializeMatchData();
+
+    FPSGameState->PlayerOne = nullptr;
+    FPSGameState->PlayerTwo = nullptr;
+    FPSGameState->MatchPhase = EMatchPhase::WaitingForPlayers;
+
+    FPSGameState->UpdateMatchSubsystem();
+
+    UE_LOG(LogTemp, Log, TEXT("LobbyLog: Lobby initialized. Waiting for players."));
+}
+
+void AFPSLobbyGameMode::PostLogin(APlayerController* NewPlayer)
+{
+    Super::PostLogin(NewPlayer);
+
+    if (!HasAuthority())
+    {
+        return;
+    }
+
+    AFPSPlayerState* PlayerState = NewPlayer
+        ? NewPlayer->GetPlayerState<AFPSPlayerState>()
+        : nullptr;
+
+    if (!IsValid(PlayerState))
+    {
+        UE_LOG(LogTemp, Error, TEXT("LobbyLog: Joined player has an invalid FPSPlayerState."));
+        return;
+    }
+
+    RegisterPlayer(PlayerState);
+    TryStartMatch();
+}
+
+void AFPSLobbyGameMode::Logout(AController* Exiting)
+{
+    if (HasAuthority())
+    {
+        AFPSPlayerState* PlayerState = Exiting
+            ? Exiting->GetPlayerState<AFPSPlayerState>()
+            : nullptr;
+
+        if (IsValid(PlayerState))
+        {
+            UnregisterPlayer(PlayerState);
+        }
+    }
+
+    Super::Logout(Exiting);
+}
+
+void AFPSLobbyGameMode::RegisterPlayer(AFPSPlayerState* PlayerState)
+{
+    if (!IsValid(PlayerState) || !IsValid(FPSGameState))
+    {
+        return;
+    }
+
+    UMatchInstanceSubsystem* MatchSubsystem = GetGameInstance()->GetSubsystem<UMatchInstanceSubsystem>();
+
+    if (!IsValid(MatchSubsystem))
+    {
+        return;
+    }
+
+    FMatchData& MatchData = MatchSubsystem->MatchData;
+
+    const int32 PlayerId = PlayerState->GetPlayerId();
+
+    if (PlayerId == INDEX_NONE)
+    {
+        UE_LOG(LogTemp, Error, TEXT("LobbyLog: Player has an invalid PlayerId."));
+        return;
+    }
+
+    // Avoid registering the same player twice.
+    if (MatchData.PlayerOneId == PlayerId || MatchData.PlayerTwoId == PlayerId)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("LobbyLog: Player %d is already registered."), PlayerId);
+        return;
+    }
+
+    if (MatchData.PlayerOneId == INDEX_NONE)
+    {
+        MatchData.PlayerOneId = PlayerId;
+        MatchData.PlayerOne = PlayerState;
+
+        FPSGameState->PlayerOne = PlayerState;
+
+        UE_LOG(LogTemp, Log, TEXT("LobbyLog: Registered Player One. ID=%d"), PlayerId);
+    }
+    else if (MatchData.PlayerTwoId == INDEX_NONE)
+    {
+        MatchData.PlayerTwoId = PlayerId;
+        MatchData.PlayerTwo = PlayerState;
+
+        FPSGameState->PlayerTwo = PlayerState;
+
+        UE_LOG(LogTemp, Log, TEXT("LobbyLog: Registered Player Two. ID=%d"), PlayerId);
+    }
+    else
+    {
+        UE_LOG(LogTemp, Warning, TEXT("LobbyLog: Both player slots are already occupied."));
+        return;
+    }
+
+    FPSGameState->UpdateMatchSubsystem();
+}
+
+void AFPSLobbyGameMode::UnregisterPlayer(AFPSPlayerState* PlayerState)
+{
+    if (!IsValid(PlayerState))
+    {
+        return;
+    }
+
+    UMatchInstanceSubsystem* MatchSubsystem = GetGameInstance()->GetSubsystem<UMatchInstanceSubsystem>();
+
+    if (!IsValid(MatchSubsystem) || !IsValid(FPSGameState))
+    {
+        return;
+    }
+
+    FMatchData& MatchData = MatchSubsystem->MatchData;
+
+    const int32 PlayerId = PlayerState->GetPlayerId();
+
+    if (MatchData.PlayerOneId == PlayerId)
+    {
+        MatchData.PlayerOneId = INDEX_NONE;
+        MatchData.PlayerOne = nullptr;
+
+        FPSGameState->PlayerOne = nullptr;
+
+        UE_LOG(LogTemp, Log, TEXT("LobbyLog: Player One left. ID=%d"), PlayerId);
+    }
+    else if (MatchData.PlayerTwoId == PlayerId)
+    {
+        MatchData.PlayerTwoId = INDEX_NONE;
+        MatchData.PlayerTwo = nullptr;
+
+        FPSGameState->PlayerTwo = nullptr;
+
+        UE_LOG(LogTemp, Log, TEXT("LobbyLog: Player Two left. ID=%d"), PlayerId);
+    }
+
+    FPSGameState->UpdateMatchSubsystem();
+}
+
+void AFPSLobbyGameMode::TryStartMatch()
+{
+    if (bTravelStarted || !IsValid(FPSGameState))
+    {
+        return;
+    }
+
+    UMatchInstanceSubsystem* MatchSubsystem = GetGameInstance()->GetSubsystem<UMatchInstanceSubsystem>();
+
+    if (!IsValid(MatchSubsystem))
+    {
+        return;
+    }
+
+    const FMatchData& MatchData = MatchSubsystem->MatchData;
+
+    const bool bHasPlayerOne =
+        MatchData.PlayerOneId != INDEX_NONE &&
+        IsValid(FPSGameState->PlayerOne);
+
+    const bool bHasPlayerTwo =
+        MatchData.PlayerTwoId != INDEX_NONE &&
+        IsValid(FPSGameState->PlayerTwo);
+
+    if (!bHasPlayerOne || !bHasPlayerTwo)
+    {
+        UE_LOG(LogTemp, Log, TEXT("LobbyLog: Waiting for players. PlayerOne=%s PlayerTwo=%s"),
+            bHasPlayerOne ? TEXT("Ready") : TEXT("Missing"),
+            bHasPlayerTwo ? TEXT("Ready") : TEXT("Missing"));
+
+        return;
+    }
+
+    UE_LOG(LogTemp, Log, TEXT("LobbyLog: Both players joined. Starting match."));
+
+    TravelToFirstArena();
+}
+
+void AFPSLobbyGameMode::TravelToFirstArena()
+{
+    if (bTravelStarted)
+    {
+        return;
+    }
+
+    if (!IsValid(ArenaMapData))
+    {
+        UE_LOG(LogTemp, Error, TEXT("LobbyLog: ArenaMapData is not assigned."));
+        return;
+    }
+
+    FString ArenaMapPath;
+
+    if (!ArenaMapData->GetRandomArenaMapPath(ArenaMapPath))
+    {
+        UE_LOG(LogTemp, Error, TEXT("LobbyLog: No valid arena maps found."));
+        return;
+    }
+
+    UE_LOG(LogTemp, Log, TEXT("LobbyLog: Travelling to first arena: %s"), *ArenaMapPath);
+
+    bTravelStarted = true;
+
+    if (!GetWorld()->ServerTravel(ArenaMapPath))
+    {
+        UE_LOG(LogTemp, Error, TEXT("LobbyLog: ServerTravel failed to start."));
+        bTravelStarted = false;
+    }
+}
