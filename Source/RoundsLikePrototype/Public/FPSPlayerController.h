@@ -98,6 +98,9 @@ public:
 	UFUNCTION(BlueprintCallable, Server, Reliable)
 	void Server_NotifyLoadingAnimationFinished(EMatchLoadingScreenPhase FinishedPhase);
 
+	UFUNCTION(Client, Reliable)
+	void ClientReturnToMainMenu();
+
 protected:
 	#pragma region Input Functions
 	virtual void MoveInput(const FInputActionValue& Value);

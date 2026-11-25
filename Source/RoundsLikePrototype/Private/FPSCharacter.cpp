@@ -80,6 +80,13 @@ void AFPSCharacter::BeginPlay()
 
 	DynamicRadialBlurPPM = UMaterialInstanceDynamic::Create(RadialBlurPPM, this);
 	UpdateBlurPostProcessWeight(0.0f);
+
+	// Only the owning client needs the spring arm rotational lag.
+	if (!IsLocallyControlled())
+	{
+		SpringArm->bEnableCameraRotationLag = false;
+		SpringArm->bEnableCameraLag = false;
+	}
 }
 
 void AFPSCharacter::EndPlay(EEndPlayReason::Type EndPlayReason)

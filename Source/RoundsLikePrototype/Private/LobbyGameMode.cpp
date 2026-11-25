@@ -9,6 +9,7 @@
 #include "Data/ArenaMaps.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "LobbyPlayerController.h"
 #include "Engine/GameInstance.h"
 
 AFPSLobbyGameMode::AFPSLobbyGameMode()
@@ -55,6 +56,18 @@ void AFPSLobbyGameMode::BeginPlay()
     FPSGameState->UpdateMatchSubsystem();
 
     UE_LOG(LogTemp, Log, TEXT("LobbyLog: Lobby initialized. Waiting for players."));
+
+    APlayerController* LocalController = GetWorld()->GetFirstPlayerController();
+
+    if (IsValid(LocalController))
+    {
+        AFPSPlayerState* LocalPlayerState = LocalController->GetPlayerState<AFPSPlayerState>();
+
+        if (IsValid(LocalPlayerState))
+        {
+            RegisterPlayer(LocalPlayerState);
+        }
+    }
 }
 
 void AFPSLobbyGameMode::PostLogin(APlayerController* NewPlayer)
@@ -77,7 +90,6 @@ void AFPSLobbyGameMode::PostLogin(APlayerController* NewPlayer)
     }
 
     RegisterPlayer(PlayerState);
-    TryStartMatch();
 }
 
 void AFPSLobbyGameMode::Logout(AController* Exiting)
@@ -153,6 +165,13 @@ void AFPSLobbyGameMode::RegisterPlayer(AFPSPlayerState* PlayerState)
     }
 
     FPSGameState->UpdateMatchSubsystem();
+    FPSGameState->OnLobbyPlayerArrayChanged.Broadcast();
+
+    UE_LOG(LogTemp, Log, TEXT("LobbyLog: Registration complete. PlayerOne=%s (ID=%d), PlayerTwo=%s (ID=%d)"),
+        *GetNameSafe(FPSGameState->PlayerOne),
+        IsValid(FPSGameState->PlayerOne) ? FPSGameState->PlayerOne->GetPlayerId() : INDEX_NONE,
+        *GetNameSafe(FPSGameState->PlayerTwo),
+        IsValid(FPSGameState->PlayerTwo) ? FPSGameState->PlayerTwo->GetPlayerId() : INDEX_NONE);
 }
 
 void AFPSLobbyGameMode::UnregisterPlayer(AFPSPlayerState* PlayerState)
@@ -193,6 +212,38 @@ void AFPSLobbyGameMode::UnregisterPlayer(AFPSPlayerState* PlayerState)
     }
 
     FPSGameState->UpdateMatchSubsystem();
+    FPSGameState->OnLobbyPlayerArrayChanged.Broadcast();
+}
+
+void AFPSLobbyGameMode::RequestStartMatch(AController* RequestingController)
+{
+    if (!HasAuthority() || bTravelStarted || !IsValid(FPSGameState))
+    {
+        return;
+    }
+
+    if (!IsValid(RequestingController))
+    {
+        return;
+    }
+
+    AFPSPlayerState* RequestingPlayerState = RequestingController->GetPlayerState<AFPSPlayerState>();
+
+    if (!IsValid(RequestingPlayerState))
+    {
+        return;
+    }
+
+    // Player One is the lobby host.
+    if (RequestingPlayerState != FPSGameState->PlayerOne)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("LobbyLog: Non-host attempted to start the match."));
+        return;
+    }
+
+    UE_LOG(LogTemp, Log, TEXT("LobbyLog: Host requested match start."));
+
+    TryStartMatch();
 }
 
 void AFPSLobbyGameMode::TryStartMatch()
@@ -246,21 +297,62 @@ void AFPSLobbyGameMode::TravelToFirstArena()
         return;
     }
 
-    FString ArenaMapPath;
+    ReadyPlayers.Empty();
 
-    if (!ArenaMapData->GetRandomArenaMapPath(ArenaMapPath))
+    // Display the menu-to-game loading screen. When the intro is done on all clients, the server travel is called.
+    FPSGameState->SetLoadingScreenState(
+        EMatchLoadingScreenType::ReturningToMenu,
+        EMatchLoadingScreenPhase::Intro);
+}
+
+void AFPSLobbyGameMode::NotifyLoadingAnimationFinished(ALobbyPlayerController* PlayerController, EMatchLoadingScreenPhase FinishedPhase)
+{
+    if (!IsValid(PlayerController) || !IsValid(FPSGameState))
     {
-        UE_LOG(LogTemp, Error, TEXT("LobbyLog: No valid arena maps found."));
         return;
     }
 
-    UE_LOG(LogTemp, Log, TEXT("LobbyLog: Travelling to first arena: %s"), *ArenaMapPath);
-
-    bTravelStarted = true;
-
-    if (!GetWorld()->ServerTravel(ArenaMapPath))
+    if (FinishedPhase != FPSGameState->LoadingScreenPhase)
     {
-        UE_LOG(LogTemp, Error, TEXT("LobbyLog: ServerTravel failed to start."));
-        bTravelStarted = false;
+        return;
+    }
+
+    if (ReadyPlayers.Contains(PlayerController))
+    {
+        return;
+    }
+
+    ReadyPlayers.Add(PlayerController);
+
+    if (ReadyPlayers.Num() == 2 && FinishedPhase == EMatchLoadingScreenPhase::Intro)
+    {
+        ReadyPlayers.Empty();
+
+        FPSGameState->SetLoadingScreenState(
+            EMatchLoadingScreenType::ReturningToMenu,
+            EMatchLoadingScreenPhase::Loading
+        );
+
+        FString ArenaMapPath;
+
+        if (!ArenaMapData->GetRandomArenaMapPath(ArenaMapPath))
+        {
+            UE_LOG(LogTemp, Error, TEXT("LobbyLog: No valid arena maps found."));
+            return;
+        }
+
+        UE_LOG(LogTemp, Log, TEXT("LobbyLog: Travelling to first arena: %s"), *ArenaMapPath);
+
+        FPSGameState->MatchPhase = EMatchPhase::RoundStarting;
+        FPSGameState->UpdateMatchSubsystem();
+
+        bTravelStarted = true;
+
+        if (!GetWorld()->ServerTravel(ArenaMapPath))
+        {
+            UE_LOG(LogTemp, Error, TEXT("LobbyLog: ServerTravel failed to start."));
+            bTravelStarted = false;
+        }
     }
 }
+

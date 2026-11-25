@@ -10,6 +10,13 @@
 class AFPSPlayerState;
 
 UENUM(BlueprintType)
+enum class EMatchSessionType : uint8
+{
+	Hosted,       // Player-hosted game; return to lobby
+	Matchmaking   // Matchmade game; return to main menu
+};
+
+UENUM(BlueprintType)
 enum class EMatchLoadingScreenType : uint8
 {
 	None,
@@ -44,7 +51,10 @@ struct FMatchData
 	GENERATED_BODY()
 
 	UPROPERTY(BlueprintReadOnly)
-	EMatchPhase MatchPhase = EMatchPhase::RoundStarting; // When this is "Waiting For Players" Server cannot move but client can. No proper functionality there yet.
+	EMatchSessionType MatchSessionType = EMatchSessionType::Matchmaking;
+
+	UPROPERTY(BlueprintReadOnly)
+	EMatchPhase MatchPhase = EMatchPhase::RoundStarting;
 
 	UPROPERTY(BlueprintReadOnly)
 	uint8 RoundNumber = 1;
@@ -105,6 +115,12 @@ class ROUNDSLIKEPROTOTYPE_API UMatchInstanceSubsystem : public UGameInstanceSubs
 		// Loading Screen Control
 		void SetLoadingScreen(EMatchLoadingScreenType NewType, EMatchLoadingScreenPhase NewPhase);
 
+		UFUNCTION(BlueprintPure, Category = "Data")
+		EMatchSessionType GetMatchSessionType() const
+		{
+			return MatchData.MatchSessionType;
+		}
+
 		UFUNCTION(BlueprintPure, Category = "Loading Screen")
 		EMatchLoadingScreenType GetLoadingScreenType() const
 		{
@@ -134,7 +150,10 @@ private:
 	public:
 		
 		UPROPERTY()
-		FMatchData MatchData;
+		bool bIsFirstArenaLoad = true;
+
+		UPROPERTY()
+		FMatchData MatchData = FMatchData();
 
 		UFUNCTION(BlueprintCallable)
 		FMatchData& GetMatchData()
@@ -147,9 +166,15 @@ private:
 			MatchData = NewData;
 		}
 
+		UFUNCTION(BlueprintCallable)
+		void SetMatchSessionType(EMatchSessionType SessionType)
+		{
+			MatchData.MatchSessionType = SessionType;
+		}
+
 		void InitializeMatchData()
 		{
-			FMatchData NewMatchData;
+			FMatchData NewMatchData = FMatchData();
 			MatchData = NewMatchData;
 		}
 	#pragma endregion

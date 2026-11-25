@@ -5,6 +5,9 @@
 
 #include "OnlineSubsystem.h"
 #include "OnlineSessionSettings.h"
+#include "Interfaces/OnlineFriendsInterface.h"
+#include "Interfaces/OnlineIdentityInterface.h"
+#include "Interfaces/OnlinePresenceInterface.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "OnlineSubsystemUtils.h"
@@ -14,9 +17,7 @@ void USteamSessionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
     Super::Initialize(Collection);
 
-    // Get the currently configured Online Subsystem
     IOnlineSubsystem* OnlineSubsystem = IOnlineSubsystem::Get();
-    //IOnlineSubsystem* OnlineSubsystem = IOnlineSubsystem::Get(FName("STEAM"));
 
     if (!OnlineSubsystem)
     {
@@ -24,9 +25,13 @@ void USteamSessionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
         return;
     }
 
-    UE_LOG(LogTemp, Log, TEXT("SteamSessionSubsystem: Online Subsystem = %s"), *OnlineSubsystem->GetSubsystemName().ToString());
+    UE_LOG(LogTemp, Log,
+        TEXT("SteamSessionSubsystem: Online Subsystem = %s"),
+        *OnlineSubsystem->GetSubsystemName().ToString());
 
     SessionInterface = OnlineSubsystem->GetSessionInterface();
+    FriendsInterface = OnlineSubsystem->GetFriendsInterface();
+    IdentityInterface = OnlineSubsystem->GetIdentityInterface();
 
     if (!SessionInterface.IsValid())
     {
@@ -34,12 +39,47 @@ void USteamSessionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
         return;
     }
 
-    UE_LOG(LogTemp, Log, TEXT("SteamSessionSubsystem: Session Interface initialized successfully."));
+    if (!FriendsInterface.IsValid())
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SteamSessionSubsystem: Friends Interface unavailable."));
+    }
+
+    if (!IdentityInterface.IsValid())
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SteamSessionSubsystem: Identity Interface unavailable."));
+    }
+
+    // Listen for accepted Steam session invitations.
+    SessionInviteAcceptedDelegate =
+        FOnSessionUserInviteAcceptedDelegate::CreateUObject(
+            this,
+            &USteamSessionSubsystem::HandleSessionInviteAccepted
+        );
+
+    SessionInviteAcceptedDelegateHandle =
+        SessionInterface->AddOnSessionUserInviteAcceptedDelegate_Handle(
+            SessionInviteAcceptedDelegate
+        );
+
+    UE_LOG(LogTemp, Log,
+        TEXT("SteamSessionSubsystem: Session Interface initialized successfully."));
 }
 
 void USteamSessionSubsystem::Deinitialize()
 {
+    if (SessionInterface.IsValid() &&
+        SessionInviteAcceptedDelegateHandle.IsValid())
+    {
+        SessionInterface->ClearOnSessionUserInviteAcceptedDelegate_Handle(
+            SessionInviteAcceptedDelegateHandle
+        );
+
+        SessionInviteAcceptedDelegateHandle.Reset();
+    }
+
     SessionInterface.Reset();
+    FriendsInterface.Reset();
+    IdentityInterface.Reset();
 
     Super::Deinitialize();
 }
@@ -111,6 +151,76 @@ void USteamSessionSubsystem::HostSession(int32 NumPublicConnections)
 
         OnHostSessionComplete.Broadcast(false);
     }
+}
+
+void USteamSessionSubsystem::DestroySession()
+{
+    if (!SessionInterface.IsValid())
+    {
+        UE_LOG(LogTemp, Error,
+            TEXT("SteamSessionSubsystem: Cannot destroy session. Session Interface is invalid."));
+
+        OnDestroySessionComplete.Broadcast(false);
+        return;
+    }
+
+    const FName SessionName = FName(TEXT("GameSession"));
+
+    if (!SessionInterface->GetNamedSession(SessionName))
+    {
+        UE_LOG(LogTemp, Warning,
+            TEXT("SteamSessionSubsystem: No active session to destroy."));
+
+        // Nothing exists to destroy, so cleanup is effectively complete.
+        OnDestroySessionComplete.Broadcast(true);
+        return;
+    }
+
+    DestroySessionCompleteDelegate =
+        FOnDestroySessionCompleteDelegate::CreateUObject(
+            this,
+            &USteamSessionSubsystem::HandleDestroySessionComplete
+        );
+
+    DestroySessionCompleteDelegateHandle =
+        SessionInterface->AddOnDestroySessionCompleteDelegate_Handle(
+            DestroySessionCompleteDelegate
+        );
+
+    const bool bStarted = SessionInterface->DestroySession(SessionName);
+
+    if (!bStarted)
+    {
+        SessionInterface->ClearOnDestroySessionCompleteDelegate_Handle(
+            DestroySessionCompleteDelegateHandle
+        );
+
+        DestroySessionCompleteDelegateHandle.Reset();
+
+        UE_LOG(LogTemp, Error,
+            TEXT("SteamSessionSubsystem: DestroySession request failed to start."));
+
+        OnDestroySessionComplete.Broadcast(false);
+    }
+}
+
+void USteamSessionSubsystem::HandleDestroySessionComplete(
+    FName SessionName,
+    bool bWasSuccessful)
+{
+    SessionInterface->ClearOnDestroySessionCompleteDelegate_Handle(
+        DestroySessionCompleteDelegateHandle
+    );
+
+    DestroySessionCompleteDelegateHandle.Reset();
+
+    UE_LOG(LogTemp, Log,
+        TEXT("SteamSessionSubsystem: DestroySessionComplete. Session=%s Success=%s"),
+        *SessionName.ToString(),
+        bWasSuccessful ? TEXT("TRUE") : TEXT("FALSE")
+    );
+
+    OnDestroySessionComplete.Broadcast(bWasSuccessful);
 }
 
 void USteamSessionSubsystem::HandleCreateSessionComplete(FName SessionName, bool bWasSuccessful)
@@ -240,16 +350,6 @@ void USteamSessionSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
 
 void USteamSessionSubsystem::JoinSession(int32 SessionIndex)
 {
-    if (!SessionInterface.IsValid())
-    {
-        UE_LOG(LogTemp, Error,
-            TEXT("SteamSessionSubsystem: Session Interface is invalid!"));
-
-        OnJoinSessionComplete.Broadcast(false);
-        return;
-    }
-
-    // Validate search results.
     if (!SessionSearch.IsValid() ||
         !SessionSearch->SearchResults.IsValidIndex(SessionIndex))
     {
@@ -261,13 +361,22 @@ void USteamSessionSubsystem::JoinSession(int32 SessionIndex)
         return;
     }
 
+    JoinSessionInternal(SessionSearch->SearchResults[SessionIndex], 0);
+}
+
+void USteamSessionSubsystem::JoinSessionInternal(
+    const FOnlineSessionSearchResult& SearchResult,
+    int32 LocalUserNum)
+{
+    if (!SessionInterface.IsValid() || !SearchResult.IsValid())
+    {
+        UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: Invalid session interface or search result."));
+        OnJoinSessionComplete.Broadcast(false);
+        return;
+    }
+
     const FName SessionName = FName(TEXT("GameSession"));
 
-    UE_LOG(LogTemp, Log,
-        TEXT("SteamSessionSubsystem: Attempting to join session index %d"),
-        SessionIndex);
-
-    // Bind completion delegate.
     JoinSessionCompleteDelegate =
         FOnJoinSessionCompleteDelegate::CreateUObject(
             this,
@@ -279,11 +388,10 @@ void USteamSessionSubsystem::JoinSession(int32 SessionIndex)
             JoinSessionCompleteDelegate
         );
 
-    // Request session join.
     const bool bStarted = SessionInterface->JoinSession(
-        0,
+        LocalUserNum,
         SessionName,
-        SessionSearch->SearchResults[SessionIndex]
+        SearchResult
     );
 
     if (!bStarted)
@@ -294,8 +402,7 @@ void USteamSessionSubsystem::JoinSession(int32 SessionIndex)
 
         JoinSessionCompleteDelegateHandle.Reset();
 
-        UE_LOG(LogTemp, Error,
-            TEXT("SteamSessionSubsystem: JoinSession request failed to start!"));
+        UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: JoinSession request failed to start!"));
 
         OnJoinSessionComplete.Broadcast(false);
     }
@@ -367,5 +474,152 @@ void USteamSessionSubsystem::HandleJoinSessionComplete(
     );
 
     OnJoinSessionComplete.Broadcast(true);
+}
+
+void USteamSessionSubsystem::ReadFriendsList()
+{
+    if (!FriendsInterface.IsValid())
+    {
+        UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: Friends Interface is invalid!"));
+
+        TArray<FSteamFriendInfo> EmptyFriends;
+        OnFriendsListRead.Broadcast(false, EmptyFriends);
+        return;
+    }
+
+    const FString ListName = EFriendsLists::ToString(EFriendsLists::Default);
+
+    ReadFriendsListCompleteDelegate =
+        FOnReadFriendsListComplete::CreateUObject(
+            this,
+            &USteamSessionSubsystem::HandleReadFriendsListComplete
+        );
+
+    const bool bStarted = FriendsInterface->ReadFriendsList(
+        0,
+        ListName,
+        ReadFriendsListCompleteDelegate
+    );
+
+    if (!bStarted)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: Failed to start reading friends list!"));
+
+        TArray<FSteamFriendInfo> EmptyFriends;
+        OnFriendsListRead.Broadcast(false, EmptyFriends);
+    }
+}
+
+void USteamSessionSubsystem::HandleReadFriendsListComplete(
+    int32 LocalUserNum,
+    bool bWasSuccessful,
+    const FString& ListName,
+    const FString& ErrorStr)
+{
+    TArray<FSteamFriendInfo> Friends;
+
+    if (bWasSuccessful)
+    {
+        TArray<TSharedRef<FOnlineFriend>> OnlineFriends;
+
+        if (FriendsInterface->GetFriendsList(LocalUserNum, ListName, OnlineFriends))
+        {
+            for (const TSharedRef<FOnlineFriend>& OnlineFriend : OnlineFriends)
+            {
+                FSteamFriendInfo FriendInfo;
+
+                FriendInfo.DisplayName = OnlineFriend->GetDisplayName();
+                FriendInfo.UserId = OnlineFriend->GetUserId()->ToString();
+
+                const FOnlineUserPresence& Presence = OnlineFriend->GetPresence();
+
+                FriendInfo.bIsOnline = Presence.bIsOnline;
+                FriendInfo.bIsPlayingThisGame = Presence.bIsPlayingThisGame;
+                FriendInfo.bIsJoinable = Presence.bIsJoinable;
+
+                Friends.Add(FriendInfo);
+            }
+        }
+        else
+        {
+            bWasSuccessful = false;
+        }
+    }
+
+    UE_LOG(LogTemp, Log,
+        TEXT("SteamSessionSubsystem: Friends list read. Success=%s Friends=%d Error=%s"),
+        bWasSuccessful ? TEXT("TRUE") : TEXT("FALSE"),
+        Friends.Num(),
+        *ErrorStr);
+
+    OnFriendsListRead.Broadcast(bWasSuccessful, Friends);
+}
+
+bool USteamSessionSubsystem::InviteFriend(const FString& FriendUserId)
+{
+    if (!SessionInterface.IsValid() || !IdentityInterface.IsValid())
+    {
+        UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: Required interfaces are invalid."));
+        return false;
+    }
+
+    const FName SessionName = FName(TEXT("GameSession"));
+
+    if (!SessionInterface->GetNamedSession(SessionName))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SteamSessionSubsystem: Cannot invite friend. No active session."));
+        return false;
+    }
+
+    if (FriendUserId.IsEmpty())
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SteamSessionSubsystem: Invalid friend ID."));
+        return false;
+    }
+
+    // Convert the Steam ID string back into the platform-specific unique ID.
+    FUniqueNetIdPtr FriendId = IdentityInterface->CreateUniquePlayerId(FriendUserId);
+
+    if (!FriendId.IsValid())
+    {
+        UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: Failed to create friend UniqueNetId."));
+        return false;
+    }
+
+    const bool bSuccess = SessionInterface->SendSessionInviteToFriend(
+        0,
+        SessionName,
+        *FriendId
+    );
+
+    UE_LOG(LogTemp, Log,
+        TEXT("SteamSessionSubsystem: Sending invite to %s. Success=%s"),
+        *FriendUserId,
+        bSuccess ? TEXT("TRUE") : TEXT("FALSE"));
+
+    return bSuccess;
+}
+
+void USteamSessionSubsystem::HandleSessionInviteAccepted(
+    const bool bWasSuccessful,
+    const int32 ControllerId,
+    FUniqueNetIdPtr UserId,
+    const FOnlineSessionSearchResult& InviteResult)
+{
+    UE_LOG(LogTemp, Log,
+        TEXT("SteamSessionSubsystem: Invite accepted callback. Success=%s"),
+        bWasSuccessful ? TEXT("TRUE") : TEXT("FALSE"));
+
+    if (!bWasSuccessful || !InviteResult.IsValid())
+    {
+        UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: Invalid accepted invitation."));
+        OnJoinSessionComplete.Broadcast(false);
+        return;
+    }
+
+    UE_LOG(LogTemp, Log,
+        TEXT("SteamSessionSubsystem: Joining session from invitation."));
+
+    JoinSessionInternal(InviteResult, ControllerId);
 }
 

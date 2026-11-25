@@ -30,6 +30,8 @@ struct FGamePlayerData
     uint8 RoundWins = 0;
 };
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnLobbyPlayerArrayChanged);
+
 UCLASS()
 class ROUNDSLIKEPROTOTYPE_API AFPSGameState : public AGameStateBase, public ILoadingProcessInterface
 {
@@ -46,6 +48,16 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+    #pragma region Player Array
+public:
+
+    UPROPERTY(BlueprintAssignable, Category = "Lobby")
+    FOnLobbyPlayerArrayChanged OnLobbyPlayerArrayChanged;
+
+    virtual void AddPlayerState(APlayerState* PlayerState) override;
+    virtual void RemovePlayerState(APlayerState* PlayerState) override;
+    #pragma endregion
 
     #pragma region Round Data
     UPROPERTY(ReplicatedUsing = OnRep_MatchPhase, BlueprintReadOnly)
@@ -67,11 +79,17 @@ public:
     #pragma endregion
 
     #pragma region Match Data
-    UPROPERTY()
+    UPROPERTY(ReplicatedUsing = OnRep_PlayerOne, BlueprintReadOnly, Category = "Match")
     TObjectPtr<AFPSPlayerState> PlayerOne;
 
-    UPROPERTY()
+    UPROPERTY(ReplicatedUsing = OnRep_PlayerTwo, BlueprintReadOnly, Category = "Match")
     TObjectPtr<AFPSPlayerState> PlayerTwo;
+
+    UFUNCTION()
+    void OnRep_PlayerOne();
+
+    UFUNCTION()
+    void OnRep_PlayerTwo();
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Match", Replicated)
     uint8 RoundNumber = 0;

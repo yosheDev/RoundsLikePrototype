@@ -54,10 +54,17 @@ void UMatchEconomyComponent::OnRep_CurrentAbilityOffers()
     if (!PC)
     {
         PC = GetPlayerController();
-        if (!PC) { return; }
+    }
 
-        AFPSHudController* HUD = PC->GetHUD<AFPSHudController>();
+    if (!IsValid(PC))
+    {
+        return;
+    }
 
+    AFPSHudController* HUD = PC->GetHUD<AFPSHudController>();
+
+    if (IsValid(HUD))
+    {
         HUD->RefreshAbilitySelection();
     }
 }

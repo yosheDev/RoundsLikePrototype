@@ -5,11 +5,13 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "Data/ArenaMaps.h"
+#include "Subsystems/MatchInstanceSubsystem.h"
 #include "LobbyGameMode.generated.h"
 
 class AFPSGameState;
 class AFPSPlayerState;
 class APlayerController;
+class ALobbyPlayerController;
 class UWorld;
 
 UCLASS()
@@ -26,6 +28,10 @@ public:
     virtual void PostLogin(APlayerController* NewPlayer) override;
 
     virtual void Logout(AController* Exiting) override;
+
+    void NotifyLoadingAnimationFinished(ALobbyPlayerController* PlayerController, EMatchLoadingScreenPhase FinishedPhase);
+
+    void RequestStartMatch(AController* RequestingController);
 
 protected:
 
@@ -52,4 +58,8 @@ private:
 
     // Selects a random arena and travels there.
     void TravelToFirstArena();
+
+    /** Keeps track of which player controllers are ready to progress with the match. */
+    UPROPERTY()
+    TSet<TObjectPtr<ALobbyPlayerController>> ReadyPlayers;
 };

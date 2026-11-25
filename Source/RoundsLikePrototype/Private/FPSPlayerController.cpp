@@ -327,3 +327,11 @@ void AFPSPlayerController::Client_PresentMatchState_Implementation(FGamePlayerDa
 	}
 }
 #pragma endregion
+
+void AFPSPlayerController::ClientReturnToMainMenu_Implementation()
+{
+	ClientTravel(
+		TEXT("/Game/Maps/Menus/L_MainMenu"),
+		TRAVEL_Absolute
+	);
+}

@@ -137,9 +137,18 @@ public:
 	void NotifyLoadingAnimationFinished(AFPSPlayerController* PlayerController, EMatchLoadingScreenPhase FinishedPhase);
 
 	/** The match has ended. */
+	UFUNCTION(BlueprintCallable)
 	void EndMatch();
 
+	void ReturnToLobby();
+	void ReturnToMainMenu();
+
+	UFUNCTION()
+	void HandleSessionDestroyed(bool bWasSuccessful);
+
 private:
+
+	bool bMatchEnding = false;
 
 	/** Clears the HashSet being used to store which players are ready to progress. */
 	void ResetReadyPlayers();
@@ -153,5 +162,15 @@ private:
 protected:
 	// Plays after a round has ended and displays player scores. Afterwards, either loads into draft or matchend.
 	void PresentMatchState(bool IsFullPoint);
+#pragma endregion
+
+#pragma region Ability Loading Gate
+private:
+
+	bool bWaitingForAbilityDefinitions = false;
+	bool bHasStartedDraft = false;
+
+	void HandleAbilityDefinitionsReady();
+	void BeginDraftNow();
 #pragma endregion
 };

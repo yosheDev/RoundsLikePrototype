@@ -9,6 +9,7 @@
 #include "GameplayTagContainer.h"
 #include "AbilityPoolSubsystem.generated.h"
 
+DECLARE_MULTICAST_DELEGATE(FOnAbilityDefinitionsReady);
 
 USTRUCT(BlueprintType)
 struct FAbilityPoolContext
@@ -65,5 +66,18 @@ protected:
 
 	FPrimaryAssetId SelectFallbackAbility(const TArray<FPrimaryAssetId>& EligibleAbilities) const;
 
+protected:
+
 	void OnAbilityDefinitionsLoaded();
+
+	bool bAreAbilityDefinitionsLoaded = false;
+
+public:
+
+	bool AreAbilityDefinitionsLoaded() const
+	{
+		return bAreAbilityDefinitionsLoaded;
+	}
+
+	FOnAbilityDefinitionsReady OnAbilityDefinitionsReady;
 };

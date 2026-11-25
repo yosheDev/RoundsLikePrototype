@@ -44,6 +44,8 @@ void AFPSGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
+    DOREPLIFETIME(AFPSGameState, PlayerOne);
+    DOREPLIFETIME(AFPSGameState, PlayerTwo);
     DOREPLIFETIME(AFPSGameState, LoadingScreenType);
     DOREPLIFETIME(AFPSGameState, LoadingScreenPhase);
 	DOREPLIFETIME(AFPSGameState, MatchPhase);
@@ -53,6 +55,36 @@ void AFPSGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
     DOREPLIFETIME(AFPSGameState, PlayerOneRoundWins);
     DOREPLIFETIME(AFPSGameState, PlayerTwoRoundWins);
     DOREPLIFETIME(AFPSGameState, RoundWinHistory);
+}
+
+void AFPSGameState::OnRep_PlayerOne()
+{
+    UE_LOG(LogTemp, Log, TEXT("LobbyLog: OnRep_PlayerOne. PlayerOne=%s"),
+        *GetNameSafe(PlayerOne));
+
+    OnLobbyPlayerArrayChanged.Broadcast();
+}
+
+void AFPSGameState::OnRep_PlayerTwo()
+{
+    UE_LOG(LogTemp, Log, TEXT("LobbyLog: OnRep_PlayerTwo. PlayerTwo=%s"),
+        *GetNameSafe(PlayerTwo));
+
+    OnLobbyPlayerArrayChanged.Broadcast();
+}
+
+void AFPSGameState::AddPlayerState(APlayerState* PlayerState)
+{
+    Super::AddPlayerState(PlayerState);
+
+    OnLobbyPlayerArrayChanged.Broadcast();
+}
+
+void AFPSGameState::RemovePlayerState(APlayerState* PlayerState)
+{
+    Super::RemovePlayerState(PlayerState);
+
+    OnLobbyPlayerArrayChanged.Broadcast();
 }
 
 #pragma region Loading Process
@@ -171,7 +203,29 @@ void AFPSGameState::UpdateMatchSubsystem()
         return;
     }
 
-    UMatchInstanceSubsystem* MatchSubsystem = GetWorld()->GetGameInstance()->GetSubsystem<UMatchInstanceSubsystem>();
+    UWorld* World = GetWorld();
+
+    if (!IsValid(World))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("MatchLog: UpdateMatchSubsystem aborted. World is invalid."));
+        return;
+    }
+
+    UGameInstance* GameInstance = World->GetGameInstance();
+
+    if (!IsValid(GameInstance))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("MatchLog: UpdateMatchSubsystem aborted. GameInstance is invalid."));
+        return;
+    }
+
+    UMatchInstanceSubsystem* MatchSubsystem = GameInstance->GetSubsystem<UMatchInstanceSubsystem>();
+
+    if (!IsValid(MatchSubsystem))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("MatchLog: UpdateMatchSubsystem aborted. MatchSubsystem is invalid."));
+        return;
+    }
 
     FMatchData NewData;
 
@@ -197,6 +251,11 @@ void AFPSGameState::InitializeMatchData()
 
     FMatchData NewData = MatchSubsystem->GetMatchData();
 
+    UE_LOG(LogTemp, Log,
+        TEXT("MatchLog: InitializeMatchData - Current GameState Phase=%s | Subsystem Phase=%s"),
+        *UEnum::GetValueAsString(MatchPhase),
+        *UEnum::GetValueAsString(NewData.MatchPhase));
+
     MatchPhase = NewData.MatchPhase;
     RoundNumber = NewData.RoundNumber;
     PlayerOne = NewData.PlayerOne;
@@ -206,8 +265,6 @@ void AFPSGameState::InitializeMatchData()
     PlayerOneRoundWins = NewData.PlayerOneRoundWins;
     PlayerTwoRoundWins = NewData.PlayerTwoRoundWins;
     RoundWinHistory = NewData.RoundWinHistory;
-
-    UE_LOG(LogTemp, Log, TEXT("MatchLog: Initialized MatchData on GameState from Subsystem Data."));
 }
 
 FGamePlayerData AFPSGameState::MakePlayerData(uint8 PlayerID) const

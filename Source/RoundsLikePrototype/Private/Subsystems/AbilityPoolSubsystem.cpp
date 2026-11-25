@@ -12,31 +12,58 @@ void UAbilityPoolSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
     Super::Initialize(Collection);
 
+    UE_LOG(LogTemp, Warning, TEXT("AbilityPool: Initialize() ENTERED. LoadedFlag=%d"),
+        bAreAbilityDefinitionsLoaded);
+
     RefreshAbilityDefinitions();
 
-    if (AbilityIDs.Num() > 0)
+    UE_LOG(LogTemp, Warning, TEXT("AbilityPool: RefreshAbilityDefinitions finished. Found %d IDs."),
+        AbilityIDs.Num());
+
+    for (const FPrimaryAssetId& ID : AbilityIDs)
     {
-        UAssetManager::Get().LoadPrimaryAssets(
-            AbilityIDs,
-            {},
-            FStreamableDelegate::CreateUObject(
-                this,
-                &UAbilityPoolSubsystem::OnAbilityDefinitionsLoaded
-            )
-        );
+        UE_LOG(LogTemp, Warning, TEXT("AbilityPool: Discovered ID: %s"), *ID.ToString());
     }
+
+    if (AbilityIDs.IsEmpty())
+    {
+        UE_LOG(LogTemp, Error, TEXT("AbilityPool: No AbilityDefinitions discovered. Cannot begin loading."));
+        return;
+    }
+
+    UE_LOG(LogTemp, Warning, TEXT("AbilityPool: Calling LoadPrimaryAssets()."));
+
+    UAssetManager::Get().LoadPrimaryAssets(
+        AbilityIDs,
+        {},
+        FStreamableDelegate::CreateUObject(
+            this,
+            &UAbilityPoolSubsystem::OnAbilityDefinitionsLoaded
+        )
+    );
+
+    UE_LOG(LogTemp, Warning, TEXT("AbilityPool: LoadPrimaryAssets() returned."));
 }
 
 void UAbilityPoolSubsystem::OnAbilityDefinitionsLoaded()
 {
-    UE_LOG(LogTemp, Warning, TEXT("Ability Pool: All AbilityDefinitions loaded."));
+    UE_LOG(LogTemp, Warning, TEXT("AbilityPool: OnAbilityDefinitionsLoaded() ENTERED."));
 
     for (const FPrimaryAssetId& AbilityID : AbilityIDs)
     {
-        const UAbilityDefinition* Definition = UAssetManager::Get().GetPrimaryAssetObject<UAbilityDefinition>(AbilityID);
+        const UAbilityDefinition* Definition =
+            UAssetManager::Get().GetPrimaryAssetObject<UAbilityDefinition>(AbilityID);
 
-        UE_LOG(LogTemp, Warning, TEXT("Ability Pool: Loaded [%s] -> %s"), *AbilityID.ToString(), Definition ? *Definition->GetName() : TEXT("NULL"));
+        UE_LOG(LogTemp, Warning, TEXT("AbilityPool: Loaded [%s] -> %s"),
+            *AbilityID.ToString(),
+            Definition ? *Definition->GetName() : TEXT("NULL"));
     }
+
+    bAreAbilityDefinitionsLoaded = true;
+
+    UE_LOG(LogTemp, Warning, TEXT("AbilityPool: LoadedFlag set to TRUE. Broadcasting ready delegate."));
+
+    OnAbilityDefinitionsReady.Broadcast();
 }
 
 void UAbilityPoolSubsystem::RefreshAbilityDefinitions()
@@ -147,10 +174,16 @@ TArray<FPrimaryAssetId> UAbilityPoolSubsystem::GetEligibleSkills(const FAbilityP
     {
         UAbilityDefinition* Definition = UAssetManager::Get().GetPrimaryAssetObject<UAbilityDefinition>(AbilityID);
 
-        if (!Definition){ continue; }
+        if (!Definition){ 
+            UE_LOG(LogTemp, Error, TEXT("AbilityPool: REJECTED [%s] - Definition is NULL."), *AbilityID.ToString()); 
+            continue; }
+
+        UE_LOG(LogTemp, Warning, TEXT("AbilityPool: Evaluating [%s]"), *AbilityID.ToString());
 
         // If this definition is NOT meant to ever appear in skill selection.
-        if (Definition->bNeverAppearInSelection) { continue; }
+        if (Definition->bNeverAppearInSelection) { 
+            UE_LOG(LogTemp, Warning, TEXT("AbilityPool: REJECTED [%s] - NeverAppearInSelection."), *AbilityID.ToString()); 
+            continue; }
 
         // Player already owns this ability and it is limited to only one per player.
         if (Definition->bOnlyOnePerPlayer && Context.OwnedAbilities.HasTag(Definition->AbilityTag)){ UE_LOG(LogTemp, Error, TEXT("Ability Pool: [%s] is excluded. Set to one per player and player already has it."), *AbilityID.ToString());  continue; }
@@ -163,6 +196,8 @@ TArray<FPrimaryAssetId> UAbilityPoolSubsystem::GetEligibleSkills(const FAbilityP
 
         // This ability is unique and has already been claimed by another player.
         if (Definition->bIsUniqueAbility && ClaimedUniqueAbilities.Contains(AbilityID)){ continue; }
+
+        UE_LOG(LogTemp, Warning, TEXT("AbilityPool: ELIGIBLE [%s]"), *AbilityID.ToString());
 
         EligibleSkills.Add(AbilityID);
     }
@@ -257,18 +292,15 @@ FPrimaryAssetId UAbilityPoolSubsystem::RandomAbilityOfRarity(EAbilityRarity Rari
 
     if (MatchingAbilities.Num() == 0)
     {
-        // As a fallback, get a random elibile ability.
-        UE_LOG(LogTemp, Error, TEXT("Ability Pool: No ability of the desired rarity was found. Returning a random eligible ability."));
-        
-        FPrimaryAssetId RandomID = EligibleAbilities[0, (EligibleAbilities.Num() - 1)];
-        if (RandomID.IsValid())
-        {
-            return RandomID;
-        }
-        else
+        UE_LOG(LogTemp, Warning, TEXT("Ability Pool: No ability of desired rarity. Selecting random eligible ability."));
+
+        if (EligibleAbilities.IsEmpty())
         {
             return FPrimaryAssetId();
         }
+
+        const int32 RandomIndex = FMath::RandRange(0, EligibleAbilities.Num() - 1);
+        return EligibleAbilities[RandomIndex];
     }
 
     const int32 RandomIndex = FMath::RandRange(0, MatchingAbilities.Num() - 1);
@@ -278,17 +310,24 @@ FPrimaryAssetId UAbilityPoolSubsystem::RandomAbilityOfRarity(EAbilityRarity Rari
 
 FPrimaryAssetId UAbilityPoolSubsystem::SelectFallbackAbility(const TArray<FPrimaryAssetId>& EligibleAbilities) const
 {
-    UE_LOG(LogTemp, Error, TEXT("Ability Pool: Selecting fallback ability."));
+    UE_LOG(LogTemp, Warning, TEXT("Ability Pool: Selecting fallback ability."));
 
-    if (EligibleAbilities.Num() == 0)
-    { 
-        UE_LOG(LogTemp, Error, TEXT("Ability Pool: No eligible abilities. Selecting completely random ability."));
-        // At this point, genuinely just return a random common ability. Those will probably be the most stackable without breaking stuff.
+    // First, try selecting from eligible abilities.
+    if (!EligibleAbilities.IsEmpty())
+    {
+        const int32 RandomIndex = FMath::RandRange(0, EligibleAbilities.Num() - 1);
+        return EligibleAbilities[RandomIndex];
+    }
+
+    // If none are eligible, fall back to the entire ability pool.
+    if (!AbilityIDs.IsEmpty())
+    {
+        UE_LOG(LogTemp, Warning, TEXT("Ability Pool: No eligible abilities. Selecting from entire pool."));
+
         return RandomAbilityOfRarity(EAbilityRarity::Common, AbilityIDs);
     }
 
-    const int32 RandomIndex = FMath::RandRange(0, EligibleAbilities.Num() - 1);
-
-    return EligibleAbilities[RandomIndex];
+    UE_LOG(LogTemp, Error, TEXT("Ability Pool: Entire ability pool is empty."));
+    return FPrimaryAssetId();
 }
 
