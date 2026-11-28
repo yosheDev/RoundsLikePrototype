@@ -83,6 +83,13 @@ void ULobbyMainWidget::NativeOnInitialized()
             FText::FromString(TEXT("Waiting for players..."))
         );
     }
+
+    USteamSessionSubsystem* SessionSubsystem = GetGameInstance()->GetSubsystem<USteamSessionSubsystem>();
+
+    if (LobbyCodeText)
+    {
+        LobbyCodeText->SetText(FText::FromString(SessionSubsystem->GetHostedRoomCode()));
+    }
 }
 
 void ULobbyMainWidget::NativeDestruct()

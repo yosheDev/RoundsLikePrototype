@@ -11,10 +11,36 @@
 
 #include "SteamSessionSubsystem.generated.h"
 
+UENUM(BlueprintType)
+enum class ESteamSessionType : uint8
+{
+    PlayerHosted,
+    Matchmaking
+};
+
+UENUM(BlueprintType)
+enum class ESteamMatchState : uint8
+{
+    Waiting,
+    InProgress
+};
+
 USTRUCT(BlueprintType)
 struct FSteamSessionInfo
 {
     GENERATED_BODY()
+
+    UPROPERTY(BlueprintReadOnly, Category = "Steam|Sessions")
+    ESteamSessionType SessionType = ESteamSessionType::PlayerHosted;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Steam|Sessions")
+    ESteamMatchState MatchState = ESteamMatchState::Waiting;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Steam|Sessions")
+    FString RoomCode;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Steam|Sessions")
+    FString GameVersion;
 
     UPROPERTY(BlueprintReadOnly, Category = "Steam|Sessions")
     int32 SearchResultIndex = INDEX_NONE;
@@ -56,6 +82,15 @@ struct FSteamFriendInfo
     bool bIsJoinable = false;
 };
 
+UENUM(BlueprintType)
+enum class ERoomCodeSearchResult : uint8
+{
+    SearchFailed,
+    RoomNotFound,
+    MultipleRoomsFound,
+    RoomFound
+};
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
     FOnHostSessionComplete,
     bool,
@@ -85,6 +120,12 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
     bWasSuccessful
 );
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
+    FOnRoomCodeSearchResult,
+    ERoomCodeSearchResult,
+    Result
+);
+
 UCLASS()
 class ROUNDSLIKEPROTOTYPE_API USteamSessionSubsystem : public UGameInstanceSubsystem
 {
@@ -108,6 +149,10 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Steam|Sessions")
     void FindSessions(int32 MaxSearchResults = 100);
 
+    // Search for available searching by the room code metadata.
+    UFUNCTION(BlueprintCallable, Category = "Steam|Sessions")
+    void FindSessionByRoomCode(const FString& RoomCode);
+
     // Join a session using its index from the search results
     UFUNCTION(BlueprintCallable, Category = "Steam|Sessions")
     void JoinSession(int32 SessionIndex);
@@ -116,12 +161,16 @@ public:
     UPROPERTY(BlueprintAssignable, Category = "Steam|Sessions")
     FOnSessionsFound OnSessionsFound;
 
+    // Room code search completion
+    UPROPERTY(BlueprintAssignable, Category = "Steam|Sessions")
+    FOnRoomCodeSearchResult OnRoomCodeSearchComplete;
+
     // Join completion
     UPROPERTY(BlueprintAssignable, Category = "Steam|Sessions")
     FOnJoinSessionResult OnJoinSessionComplete;
     #pragma endregion
 
-#pragma region Session Destruction
+    #pragma region Session Destruction
 
     UFUNCTION(BlueprintCallable, Category = "Steam|Sessions")
     void DestroySession();
@@ -144,6 +193,11 @@ public:
     bool InviteFriend(const FString& FriendUserId);
     #pragma endregion
 
+    FString GetGameVersion() const;
+
+    UFUNCTION(BlueprintPure, Category = "Steam|Sessions")
+    FString GetHostedRoomCode() const;
+
 private:
 
     // Steam Interfaces
@@ -151,10 +205,25 @@ private:
     IOnlineFriendsPtr FriendsInterface;
     IOnlineIdentityPtr IdentityInterface;
 
+    // Session metadata keys
+    static const FName SESSION_TYPE_KEY;
+    static const FName MATCH_STATE_KEY;
+    static const FName ROOM_CODE_KEY;
+    static const FName GAME_VERSION_KEY;
+
     // Hosting
 
     FOnCreateSessionCompleteDelegate CreateSessionCompleteDelegate;
     FDelegateHandle CreateSessionCompleteDelegateHandle;
+
+    FString GenerateRoomCode() const;
+    FString HostedRoomCode;
+
+    void CreateSessionInternal(
+        int32 NumPublicConnections,
+        ESteamSessionType SessionType,
+        const FString& RoomCode
+    );
 
     void HandleCreateSessionComplete(FName SessionName, bool bWasSuccessful);
 
@@ -166,6 +235,13 @@ private:
     FDelegateHandle FindSessionsCompleteDelegateHandle;
 
     void HandleFindSessionsComplete(bool bWasSuccessful);
+
+    int32 PendingHostNumPublicConnections = 2;
+
+    // Room code search
+    FString RequestedRoomCode;
+
+    bool bSearchingByRoomCode = false;
 
     // Session Destruction
 
@@ -211,4 +287,6 @@ private:
         FUniqueNetIdPtr UserId,
         const FOnlineSessionSearchResult& InviteResult
     );
+
+    bool IsSessionVersionCompatible(const FOnlineSessionSearchResult& SearchResult) const;
 };

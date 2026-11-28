@@ -39,6 +39,10 @@ protected:
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UTextBlock> LobbyStatusText;
 
+    /** Displays the lobby room code. */
+    UPROPERTY(meta = (BindWidget))
+    TObjectPtr<UTextBlock> LobbyCodeText;
+
     /** Controls whether the local player is allowed to see host controls. */
     UPROPERTY(BlueprintReadOnly, Category = "Lobby")
     bool bIsLobbyHost = false;

@@ -12,6 +12,13 @@
 #include "GameFramework/PlayerController.h"
 #include "OnlineSubsystemUtils.h"
 #include "Online/OnlineSessionNames.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Math/UnrealMathUtility.h"
+
+const FName USteamSessionSubsystem::SESSION_TYPE_KEY(TEXT("SESSION_TYPE"));
+const FName USteamSessionSubsystem::MATCH_STATE_KEY(TEXT("MATCH_STATE"));
+const FName USteamSessionSubsystem::ROOM_CODE_KEY(TEXT("ROOM_CODE"));
+const FName USteamSessionSubsystem::GAME_VERSION_KEY(TEXT("GAME_VERSION"));
 
 void USteamSessionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -84,7 +91,48 @@ void USteamSessionSubsystem::Deinitialize()
     Super::Deinitialize();
 }
 
+FString USteamSessionSubsystem::GenerateRoomCode() const
+{
+    static const TCHAR Characters[] = TEXT("23456789ABCDEFGHJKLMNPQRSTUVWXYZ");
+
+    static constexpr int32 CodeLength = 6;
+    static constexpr int32 CharacterCount = UE_ARRAY_COUNT(Characters) - 1;
+
+    FString RoomCode;
+    RoomCode.Reserve(CodeLength);
+
+    for (int32 i = 0; i < CodeLength; i++)
+    {
+        const int32 RandomIndex = FMath::RandRange(0, CharacterCount - 1);
+        RoomCode.AppendChar(Characters[RandomIndex]);
+    }
+
+    return RoomCode;
+}
+
 void USteamSessionSubsystem::HostSession(int32 NumPublicConnections)
+{
+    if (!SessionInterface.IsValid())
+    {
+        UE_LOG(LogTemp, Warning,
+            TEXT("SteamSessionSubsystem: Cannot host. SessionInterface is invalid."));
+        return;
+    }
+
+    HostedRoomCode = GenerateRoomCode();
+
+    UE_LOG(LogTemp, Log,
+        TEXT("SteamSessionSubsystem: Generated room code: %s"),
+        *HostedRoomCode);
+
+    CreateSessionInternal(
+        NumPublicConnections,
+        ESteamSessionType::PlayerHosted,
+        HostedRoomCode
+    );
+}
+
+void USteamSessionSubsystem::CreateSessionInternal(int32 NumPublicConnections, ESteamSessionType SessionType, const FString& RoomCode)
 {
     if (!SessionInterface.IsValid())
     {
@@ -129,6 +177,38 @@ void USteamSessionSubsystem::HostSession(int32 NumPublicConnections)
 
     SessionSettings.bAllowJoinViaPresence = true;
     SessionSettings.bAllowJoinViaPresenceFriendsOnly = true;
+
+    // Advertise session metadata through Steam.
+    SessionSettings.Set(
+        SESSION_TYPE_KEY,
+        SessionType == ESteamSessionType::PlayerHosted
+        ? FString(TEXT("PlayerHosted"))
+        : FString(TEXT("Matchmaking")),
+        EOnlineDataAdvertisementType::ViaOnlineServiceAndPing
+    );
+
+    SessionSettings.Set(
+        MATCH_STATE_KEY,
+        FString(TEXT("Waiting")),
+        EOnlineDataAdvertisementType::ViaOnlineServiceAndPing
+    );
+
+    const FString AdvertisedRoomCode =
+        SessionType == ESteamSessionType::PlayerHosted
+        ? RoomCode
+        : FString("MM_INTERNAL_ONLY");
+
+    SessionSettings.Set(
+        ROOM_CODE_KEY,
+        AdvertisedRoomCode,
+        EOnlineDataAdvertisementType::ViaOnlineServiceAndPing
+    );
+
+    SessionSettings.Set(
+        GAME_VERSION_KEY,
+        GetGameVersion(),
+        EOnlineDataAdvertisementType::ViaOnlineServiceAndPing
+    );
 
     // Bind completion delegate.
     CreateSessionCompleteDelegate = FOnCreateSessionCompleteDelegate::CreateUObject(this, &USteamSessionSubsystem::HandleCreateSessionComplete);
@@ -220,6 +300,11 @@ void USteamSessionSubsystem::HandleDestroySessionComplete(
         bWasSuccessful ? TEXT("TRUE") : TEXT("FALSE")
     );
 
+    if (bWasSuccessful)
+    {
+        HostedRoomCode.Empty();
+    }
+
     OnDestroySessionComplete.Broadcast(bWasSuccessful);
 }
 
@@ -300,6 +385,134 @@ void USteamSessionSubsystem::FindSessions(int32 MaxSearchResults)
     }
 }
 
+void USteamSessionSubsystem::FindSessionByRoomCode(const FString& RoomCode)
+{
+    if (!SessionInterface.IsValid())
+    {
+        UE_LOG(LogTemp, Error,
+            TEXT("SteamSessionSubsystem: Session Interface is invalid!"));
+
+        OnRoomCodeSearchComplete.Broadcast(
+            ERoomCodeSearchResult::SearchFailed
+        );
+
+        return;
+    }
+
+    // Normalize input.
+    RequestedRoomCode = RoomCode.ToUpper();
+    RequestedRoomCode.ReplaceInline(TEXT(" "), TEXT(""));
+    RequestedRoomCode.ReplaceInline(TEXT("-"), TEXT(""));
+
+    if (RequestedRoomCode.Len() != 6)
+    {
+        UE_LOG(LogTemp, Warning,
+            TEXT("SteamSessionSubsystem: Room code must be six characters."));
+
+        OnRoomCodeSearchComplete.Broadcast(
+            ERoomCodeSearchResult::RoomNotFound
+        );
+
+        return;
+    }
+
+    if (RequestedRoomCode.IsEmpty())
+    {
+        UE_LOG(LogTemp, Warning,
+            TEXT("SteamSessionSubsystem: Empty room code supplied."));
+
+        OnRoomCodeSearchComplete.Broadcast(
+            ERoomCodeSearchResult::RoomNotFound
+        );
+
+        return;
+    }
+
+    // Don't start another search if one is already in progress.
+    if (FindSessionsCompleteDelegateHandle.IsValid())
+    {
+        UE_LOG(LogTemp, Warning,
+            TEXT("SteamSessionSubsystem: Session search already in progress."));
+
+        OnRoomCodeSearchComplete.Broadcast(
+            ERoomCodeSearchResult::SearchFailed
+        );
+
+        return;
+    }
+
+    bSearchingByRoomCode = true;
+
+    SessionSearch = MakeShared<FOnlineSessionSearch>();
+
+    SessionSearch->bIsLanQuery = false;
+    SessionSearch->MaxSearchResults = 100;
+
+    SessionSearch->QuerySettings.Set(
+        SEARCH_LOBBIES,
+        true,
+        EOnlineComparisonOp::Equals
+    );
+
+    SessionSearch->QuerySettings.Set(
+        ROOM_CODE_KEY,
+        RequestedRoomCode,
+        EOnlineComparisonOp::Equals
+    );
+
+    UE_LOG(LogTemp, Warning,
+        TEXT("RoomCodeDebug: Query settings:"));
+
+    for (const TPair<FName, FOnlineSessionSearchParam>& Param :
+        SessionSearch->QuerySettings.SearchParams)
+    {
+        UE_LOG(LogTemp, Warning,
+            TEXT("RoomCodeDebug: Key=%s Value=%s Comparison=%d"),
+            *Param.Key.ToString(),
+            *Param.Value.Data.ToString(),
+            static_cast<int32>(Param.Value.ComparisonOp));
+    }
+
+    UE_LOG(LogTemp, Log,
+        TEXT("SteamSessionSubsystem: Searching for room code %s"),
+        *RequestedRoomCode
+    );
+
+    FindSessionsCompleteDelegate =
+        FOnFindSessionsCompleteDelegate::CreateUObject(
+            this,
+            &USteamSessionSubsystem::HandleFindSessionsComplete
+        );
+
+    FindSessionsCompleteDelegateHandle =
+        SessionInterface->AddOnFindSessionsCompleteDelegate_Handle(
+            FindSessionsCompleteDelegate
+        );
+
+    const bool bStarted = SessionInterface->FindSessions(
+        0,
+        SessionSearch.ToSharedRef()
+    );
+
+    if (!bStarted)
+    {
+        SessionInterface->ClearOnFindSessionsCompleteDelegate_Handle(
+            FindSessionsCompleteDelegateHandle
+        );
+
+        FindSessionsCompleteDelegateHandle.Reset();
+
+        bSearchingByRoomCode = false;
+
+        UE_LOG(LogTemp, Error,
+            TEXT("SteamSessionSubsystem: Room code search failed to start."));
+
+        OnRoomCodeSearchComplete.Broadcast(
+            ERoomCodeSearchResult::SearchFailed
+        );
+    }
+}
+
 void USteamSessionSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
 {
     SessionInterface->ClearOnFindSessionsCompleteDelegate_Handle(
@@ -307,6 +520,177 @@ void USteamSessionSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
     );
 
     FindSessionsCompleteDelegateHandle.Reset();
+
+    #pragma region Found Via Room Code
+    if (bSearchingByRoomCode)
+    {
+        bSearchingByRoomCode = false;
+
+        if (!bWasSuccessful || !SessionSearch.IsValid())
+        {
+            UE_LOG(LogTemp, Error,
+                TEXT("SteamSessionSubsystem: Room code search failed."));
+
+            OnRoomCodeSearchComplete.Broadcast(
+                ERoomCodeSearchResult::SearchFailed
+            );
+
+            return;
+        }
+
+        UE_LOG(LogTemp, Warning,
+            TEXT("RoomCodeDebug: Raw Steam results: %d"),
+            SessionSearch->SearchResults.Num());
+
+        for (int32 i = 0; i < SessionSearch->SearchResults.Num(); ++i)
+        {
+            const FOnlineSessionSearchResult& Result =
+                SessionSearch->SearchResults[i];
+
+            FString RoomCode;
+            FString SessionType;
+            FString MatchState;
+            FString GameVersion;
+
+            Result.Session.SessionSettings.Get(ROOM_CODE_KEY, RoomCode);
+            Result.Session.SessionSettings.Get(SESSION_TYPE_KEY, SessionType);
+            Result.Session.SessionSettings.Get(MATCH_STATE_KEY, MatchState);
+            Result.Session.SessionSettings.Get(GAME_VERSION_KEY, GameVersion);
+
+            UE_LOG(LogTemp, Warning,
+                TEXT("RoomCodeDebug: Result[%d] Valid=%s Lobby=%s RoomCode=%s Type=%s State=%s Version=%s"),
+                i,
+                Result.IsValid() ? TEXT("TRUE") : TEXT("FALSE"),
+                *Result.GetSessionIdStr(),
+                *RoomCode,
+                *SessionType,
+                *MatchState,
+                *GameVersion);
+        }
+
+        TArray<FOnlineSessionSearchResult> MatchingSessions;
+
+        for (const FOnlineSessionSearchResult& SearchResult :
+            SessionSearch->SearchResults)
+        {
+            if (!SearchResult.IsValid())
+            {
+                continue;
+            }
+
+            // Session type.
+            FString SessionTypeString;
+
+            if (!SearchResult.Session.SessionSettings.Get(
+                SESSION_TYPE_KEY,
+                SessionTypeString))
+            {
+                continue;
+            }
+
+            if (SessionTypeString != TEXT("PlayerHosted"))
+            {
+                continue;
+            }
+
+            // Game version.
+            FString SessionVersion;
+
+            if (!SearchResult.Session.SessionSettings.Get(
+                GAME_VERSION_KEY,
+                SessionVersion))
+            {
+                continue;
+            }
+
+            if (SessionVersion != GetGameVersion())
+            {
+                continue;
+            }
+
+            // Match state.
+            FString MatchStateString;
+
+            if (!SearchResult.Session.SessionSettings.Get(
+                MATCH_STATE_KEY,
+                MatchStateString))
+            {
+                continue;
+            }
+
+            if (MatchStateString != TEXT("Waiting"))
+            {
+                continue;
+            }
+
+            // Capacity.
+            if (SearchResult.Session.NumOpenPublicConnections <= 0)
+            {
+                continue;
+            }
+
+            // Room code.
+            FString FoundRoomCode;
+
+            if (!SearchResult.Session.SessionSettings.Get(
+                ROOM_CODE_KEY,
+                FoundRoomCode))
+            {
+                continue;
+            }
+
+            FoundRoomCode.ToUpperInline();
+            FoundRoomCode.ReplaceInline(TEXT(" "), TEXT(""));
+            FoundRoomCode.ReplaceInline(TEXT("-"), TEXT(""));
+
+            if (FoundRoomCode != RequestedRoomCode)
+            {
+                continue;
+            }
+
+            MatchingSessions.Add(SearchResult);
+        }
+
+        UE_LOG(LogTemp, Log,
+            TEXT("SteamSessionSubsystem: Room code search completed. Matches=%d"),
+            MatchingSessions.Num()
+        );
+
+        if (MatchingSessions.Num() == 0)
+        {
+            OnRoomCodeSearchComplete.Broadcast(
+                ERoomCodeSearchResult::RoomNotFound
+            );
+
+            return;
+        }
+
+        if (MatchingSessions.Num() > 1)
+        {
+            UE_LOG(LogTemp, Warning,
+                TEXT("SteamSessionSubsystem: Multiple lobbies found for room code %s"),
+                *RequestedRoomCode
+            );
+
+            OnRoomCodeSearchComplete.Broadcast(
+                ERoomCodeSearchResult::MultipleRoomsFound
+            );
+
+            return;
+        }
+
+        OnRoomCodeSearchComplete.Broadcast(
+            ERoomCodeSearchResult::RoomFound
+        );
+
+        JoinSessionInternal(
+            MatchingSessions[0],
+            0
+        );
+
+        return;
+    }
+    #pragma endregion
 
     TArray<FSteamSessionInfo> FoundSessions;
 
@@ -324,16 +708,58 @@ void USteamSessionSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
             SessionInfo.SearchResultIndex = i;
             SessionInfo.HostName = SearchResult.Session.OwningUserName;
 
-            SessionInfo.MaxPlayers =
-                SearchResult.Session.SessionSettings.NumPublicConnections;
+            SessionInfo.MaxPlayers = SearchResult.Session.SessionSettings.NumPublicConnections;
 
-            SessionInfo.OpenPublicConnections =
-                SearchResult.Session.NumOpenPublicConnections;
+            SessionInfo.OpenPublicConnections = SearchResult.Session.NumOpenPublicConnections;
 
-            SessionInfo.CurrentPlayers =
-                SessionInfo.MaxPlayers - SessionInfo.OpenPublicConnections;
+            SessionInfo.CurrentPlayers = SessionInfo.MaxPlayers - SessionInfo.OpenPublicConnections;
 
             SessionInfo.PingInMs = SearchResult.PingInMs;
+
+            // Read session type.
+            FString SessionTypeString;
+
+            if (SearchResult.Session.SessionSettings.Get(
+                SESSION_TYPE_KEY,
+                SessionTypeString))
+            {
+                if (SessionTypeString == TEXT("Matchmaking"))
+                {
+                    SessionInfo.SessionType = ESteamSessionType::Matchmaking;
+                }
+                else
+                {
+                    SessionInfo.SessionType = ESteamSessionType::PlayerHosted;
+                }
+            }
+
+            // Read match state.
+            FString MatchStateString;
+
+            if (SearchResult.Session.SessionSettings.Get(
+                MATCH_STATE_KEY,
+                MatchStateString))
+            {
+                if (MatchStateString == TEXT("InProgress"))
+                {
+                    SessionInfo.MatchState = ESteamMatchState::InProgress;
+                }
+                else
+                {
+                    SessionInfo.MatchState = ESteamMatchState::Waiting;
+                }
+            }
+
+            // Read room code.
+            SearchResult.Session.SessionSettings.Get(
+                ROOM_CODE_KEY,
+                SessionInfo.RoomCode
+            );
+
+            SearchResult.Session.SessionSettings.Get(
+                GAME_VERSION_KEY,
+                SessionInfo.GameVersion
+            );
 
             FoundSessions.Add(SessionInfo);
         }
@@ -371,6 +797,17 @@ void USteamSessionSubsystem::JoinSessionInternal(
     if (!SessionInterface.IsValid() || !SearchResult.IsValid())
     {
         UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: Invalid session interface or search result."));
+        OnJoinSessionComplete.Broadcast(false);
+        return;
+    }
+
+    if (!IsSessionVersionCompatible(SearchResult))
+    {
+        UE_LOG(LogTemp, Warning,
+            TEXT("SteamSessionSubsystem: Cannot join session. Version mismatch. Local=%s"),
+            *GetGameVersion()
+        );
+
         OnJoinSessionComplete.Broadcast(false);
         return;
     }
@@ -623,3 +1060,33 @@ void USteamSessionSubsystem::HandleSessionInviteAccepted(
     JoinSessionInternal(InviteResult, ControllerId);
 }
 
+FString USteamSessionSubsystem::GetGameVersion() const
+{
+    FString Version;
+
+    GConfig->GetString(
+        TEXT("/Script/EngineSettings.GeneralProjectSettings"),
+        TEXT("ProjectVersion"),
+        Version,
+        GGameIni
+    );
+
+    return Version;
+}
+
+bool USteamSessionSubsystem::IsSessionVersionCompatible(const FOnlineSessionSearchResult& SearchResult) const
+{
+    FString SessionVersion;
+
+    if (!SearchResult.Session.SessionSettings.Get(GAME_VERSION_KEY, SessionVersion))
+    {
+        return false;
+    }
+
+    return SessionVersion == GetGameVersion();
+}
+
+FString USteamSessionSubsystem::GetHostedRoomCode() const
+{
+    return HostedRoomCode;
+}

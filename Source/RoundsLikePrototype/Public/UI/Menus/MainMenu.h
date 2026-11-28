@@ -4,6 +4,8 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Components/EditableTextBox.h"
+#include "Components/TextBlock.h"
 #include "Subsystems/SteamSessionSubsystem.h"
 #include "MainMenu.generated.h"
 
@@ -18,6 +20,12 @@ public:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Maps")
+	TSoftObjectPtr<UWorld> CustomLobbyMap;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Maps")
+	TSoftObjectPtr<UWorld> MatchmakingLobbyMap;
+
 	UPROPERTY()
 	TObjectPtr<USteamSessionSubsystem> SessionSubsystem;
 
@@ -26,6 +34,12 @@ public:
 
 	UPROPERTY(BlueprintReadWrite, meta = (BindWidget))
 	TObjectPtr<UButton> JoinButton;
+
+	UPROPERTY(meta = (BindWidget))
+	UEditableTextBox* RoomCodeTextBox;
+
+	UPROPERTY(meta = (BindWidget))
+	UTextBlock* JoinStatusText;
 
 	UFUNCTION(BlueprintCallable)
 	void OnHostButtonClicked();
@@ -36,4 +50,9 @@ public:
 	UFUNCTION(BlueprintCallable)
 	void OnJoinButtonClicked();
 
+	UFUNCTION()
+	void HandleRoomCodeSearchComplete(ERoomCodeSearchResult Result);
+
+	UFUNCTION()
+	void HandleJoinSessionComplete(bool bWasSuccessful);
 };

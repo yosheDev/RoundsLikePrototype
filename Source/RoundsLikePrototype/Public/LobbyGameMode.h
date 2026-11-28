@@ -42,6 +42,10 @@ protected:
     UPROPERTY()
     TObjectPtr<AFPSGameState> FPSGameState;
 
+    // This ONLY EXISTS here so the map actually cooks. For some reason it was NOT cooking.
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Maps")
+    TArray<TSoftObjectPtr<UWorld>> MapsToCook;
+
 private:
 
     // Prevents multiple players joining at nearly the same time from triggering multiple travels.
