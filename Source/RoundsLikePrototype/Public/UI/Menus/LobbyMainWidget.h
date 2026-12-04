@@ -13,6 +13,7 @@ class UVerticalBox;
 class UTextBlock;
 class UButton;
 class ALobbyPlayerController;
+class UWorld;
 
 UCLASS()
 class ROUNDSLIKEPROTOTYPE_API ULobbyMainWidget : public UUserWidget
@@ -50,8 +51,17 @@ protected:
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UButton> StartMatchButton;
 
+    UPROPERTY(meta = (BindWidget))
+    TObjectPtr<UButton> LeaveButton;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite)
+    TSoftObjectPtr<UWorld> MainMenuWorld;
+
     UFUNCTION()
     void HandleStartMatchClicked();
+
+    UFUNCTION()
+    void HandleLeaveClicked();
 
 public:
 

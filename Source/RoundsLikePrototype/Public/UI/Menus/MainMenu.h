@@ -29,6 +29,9 @@ public:
 	UPROPERTY()
 	TObjectPtr<USteamSessionSubsystem> SessionSubsystem;
 
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UButton> FindMatchButton;
+
 	UPROPERTY(BlueprintReadWrite, meta = (BindWidget))
 	TObjectPtr<UButton> HostButton;
 
@@ -40,6 +43,12 @@ public:
 
 	UPROPERTY(meta = (BindWidget))
 	UTextBlock* JoinStatusText;
+
+	UFUNCTION()
+	void OnFindMatchButtonClicked();
+
+	UFUNCTION()
+	void HandleMatchmakingFailed(const FString& ErrorMessage);
 
 	UFUNCTION(BlueprintCallable)
 	void OnHostButtonClicked();
@@ -55,4 +64,8 @@ public:
 
 	UFUNCTION()
 	void HandleJoinSessionComplete(bool bWasSuccessful);
+
+private:
+	
+	bool bPendingMatchmakingHost = false;
 };

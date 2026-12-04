@@ -55,6 +55,9 @@ public:
     const TArray<FBottlecapReturnLocation> GetBottlecapReturnLocations(uint8 Amount);
     
     UFUNCTION()
+    void ResetPresentationRoundWinsDisplay();
+
+    UFUNCTION()
     void PresentMatchState(FGamePlayerData PlayerOneData, FGamePlayerData PlayerTwoData, uint8 CurrentLoserID, bool IsFullPoint = false);
 
 protected:

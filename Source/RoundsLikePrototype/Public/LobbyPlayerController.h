@@ -30,6 +30,12 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<ULobbyMainWidget> LobbyWidgetClass;
 
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UUserWidget> MatchmakingLobbyWidgetClass;
+
 	UPROPERTY()
 	TObjectPtr<ULobbyMainWidget> LobbyWidget;
+
+	UPROPERTY()
+	TObjectPtr<UUserWidget> MatchmakingLobbyWidget;
 };

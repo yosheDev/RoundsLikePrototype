@@ -17,22 +17,24 @@ void UMainMenu::NativeConstruct()
     UE_LOG(LogTemp, Warning, TEXT("MainMenu: JoinButton valid: %s"), IsValid(JoinButton) ? TEXT("true") : TEXT("false"));
 
     SessionSubsystem = GetGameInstance()->GetSubsystem<USteamSessionSubsystem>();
-
     if (IsValid(SessionSubsystem))
     {
-        SessionSubsystem->OnHostSessionComplete.AddUniqueDynamic(
-            this,
-            &UMainMenu::HandleHostSessionComplete
-        );
+        SessionSubsystem->OnHostSessionComplete.AddUniqueDynamic(this, &UMainMenu::HandleHostSessionComplete);
 
-        SessionSubsystem->OnRoomCodeSearchComplete.AddUniqueDynamic(
-            this,
-            &UMainMenu::HandleRoomCodeSearchComplete
-        );
+        SessionSubsystem->OnRoomCodeSearchComplete.AddUniqueDynamic(this, &UMainMenu::HandleRoomCodeSearchComplete);
 
-        SessionSubsystem->OnJoinSessionComplete.AddUniqueDynamic(
+        SessionSubsystem->OnJoinSessionComplete.AddUniqueDynamic(this, &UMainMenu::HandleJoinSessionComplete);
+
+        SessionSubsystem->OnMatchmakingFailed.AddUniqueDynamic(this, &UMainMenu::HandleMatchmakingFailed);
+    }
+
+
+    if (FindMatchButton)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("MainMenu: Binding FindMatchButton."));
+        FindMatchButton->OnClicked.AddUniqueDynamic(
             this,
-            &UMainMenu::HandleJoinSessionComplete
+            &UMainMenu::OnFindMatchButtonClicked
         );
     }
 
@@ -43,10 +45,6 @@ void UMainMenu::NativeConstruct()
             this,
             &UMainMenu::OnHostButtonClicked
         );
-    }
-    else
-    {
-        UE_LOG(LogTemp, Error, TEXT("MainMenu: HostButton is NULL!"));
     }
 
     if (JoinButton)
@@ -83,13 +81,72 @@ void UMainMenu::NativeDestruct()
             this,
             &UMainMenu::HandleJoinSessionComplete
         );
+
+        SessionSubsystem->OnMatchmakingFailed.RemoveDynamic(
+            this,
+            &UMainMenu::HandleMatchmakingFailed
+        );
+    }
+
+    if (FindMatchButton)
+    {
+        FindMatchButton->OnClicked.RemoveDynamic(
+            this,
+            &UMainMenu::OnFindMatchButtonClicked
+        );
+    }
+
+    if (HostButton)
+    {
+        HostButton->OnClicked.RemoveDynamic(
+            this,
+            &UMainMenu::OnHostButtonClicked
+        );
+    }
+
+    if (JoinButton)
+    {
+        JoinButton->OnClicked.RemoveDynamic(
+            this,
+            &UMainMenu::OnJoinButtonClicked
+        );
     }
 
     Super::NativeDestruct();
 }
 
+void UMainMenu::OnFindMatchButtonClicked()
+{
+    UE_LOG(LogTemp, Warning, TEXT("MainMenu: OnFindMatchButtonClicked fired!"));
+
+    if (!IsValid(SessionSubsystem))
+    {
+        UE_LOG(LogTemp, Error, TEXT("MainMenu: Session subsystem unavailable."));
+        return;
+    }
+
+    bPendingMatchmakingHost = true;
+
+    UE_LOG(LogTemp, Log, TEXT("MainMenu: Starting matchmaking."));
+    SessionSubsystem->FindMatch();
+}
+
+void UMainMenu::HandleMatchmakingFailed(const FString& ErrorMessage)
+{
+    UE_LOG(LogTemp, Warning, TEXT("MainMenu: Matchmaking failed: %s"), *ErrorMessage);
+
+    bPendingMatchmakingHost = false;
+
+    if (JoinStatusText)
+    {
+        JoinStatusText->SetText(FText::FromString(TEXT("Matchmaking failed. Please try again.")));
+    }
+}
+
 void UMainMenu::OnHostButtonClicked()
 {
+    bPendingMatchmakingHost = false;
+
     UE_LOG(LogTemp, Warning, TEXT("MainMenu: OnHostButtonClicked FIRED!"));
     if (IsValid(SessionSubsystem))
     {
@@ -108,16 +165,27 @@ void UMainMenu::HandleHostSessionComplete(bool bWasSuccessful)
     if (!bWasSuccessful)
     {
         UE_LOG(LogTemp, Error, TEXT("SteamSession: Failed to create Steam session."));
+        bPendingMatchmakingHost = false;
         return;
     }
 
     UE_LOG(LogTemp, Log, TEXT("SteamSession: Steam session created. Opening lobby."));
 
+    const TSoftObjectPtr<UWorld>& LobbyMap = bPendingMatchmakingHost ? MatchmakingLobbyMap : CustomLobbyMap;
+
+    bPendingMatchmakingHost = false;
+
+    if (LobbyMap.IsNull())
+    {
+        UE_LOG(LogTemp, Error, TEXT("MainMenu: Selected lobby map is not assigned."));
+        return;
+    }
+
     if (!CustomLobbyMap.IsNull())
     {
         UGameplayStatics::OpenLevel(
             this,
-            FName(*CustomLobbyMap.GetLongPackageName()),
+            FName(*LobbyMap.GetLongPackageName()),
             true,
             TEXT("listen")
         );

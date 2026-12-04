@@ -669,8 +669,7 @@ void AFPSGameMode::HandleAbilityDefinitionsReady()
 
 void AFPSGameMode::BeginDraftNow()
 {
-	UE_LOG(LogTemp, Warning, TEXT("DraftLog: BeginDraftNow() ENTERED. Started=%d"),
-		bHasStartedDraft);
+	UE_LOG(LogTemp, Warning, TEXT("DraftLog: BeginDraftNow() ENTERED. Started=%d"), bHasStartedDraft);
 
 	if (!HasAuthority() || bHasStartedDraft)
 	{
@@ -678,6 +677,8 @@ void AFPSGameMode::BeginDraftNow()
 	}
 
 	bHasStartedDraft = true;
+
+	FPSGameState->ResetPlayerRoundWins();
 
 	FPSGameState->EconomyComponent->InitializeBottlecapAllocations();
 	GenerateAbilityChoices();

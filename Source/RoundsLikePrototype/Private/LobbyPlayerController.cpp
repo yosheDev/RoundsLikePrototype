@@ -6,22 +6,45 @@
 #include "LobbyGameMode.h"
 #include "Engine/World.h"
 #include "Subsystems/MatchInstanceSubsystem.h"
+#include "Subsystems/SteamSessionSubsystem.h"
 
 void ALobbyPlayerController::BeginPlay()
 {
     Super::BeginPlay();
 
-    if (!IsLocalController() || !LobbyWidgetClass)
+    USteamSessionSubsystem* SteamSubsystem = GetGameInstance()->GetSubsystem<USteamSessionSubsystem>();
+
+    if (IsValid(SteamSubsystem) && SteamSubsystem->IsCurrentSessionMatchmaking())
+    {
+        UE_LOG(LogTemp, Error, TEXT("LobbyLog: LobbyPlayerController was unable to find a steam subsession."));
+    }
+
+    if (!IsLocalController() || (SteamSubsystem->IsCurrentSessionMatchmaking() ? !MatchmakingLobbyWidgetClass : !LobbyWidgetClass))
     {
         return;
     }
 
-    LobbyWidget = CreateWidget<ULobbyMainWidget>(this, LobbyWidgetClass);
-
-    if (LobbyWidget)
+    if (SteamSubsystem->IsCurrentSessionMatchmaking())
     {
-        LobbyWidget->AddToViewport();
+        MatchmakingLobbyWidget = CreateWidget<UUserWidget>(this, MatchmakingLobbyWidgetClass);
+
+        if (MatchmakingLobbyWidget)
+        {
+            MatchmakingLobbyWidget->AddToViewport();
+        }
     }
+    else
+    {
+        LobbyWidget = CreateWidget<ULobbyMainWidget>(this, LobbyWidgetClass);
+
+        if (LobbyWidget)
+        {
+            LobbyWidget->AddToViewport();
+        }
+    }
+    
+
+    
 }
 
 void ALobbyPlayerController::ServerRequestStartMatch_Implementation()

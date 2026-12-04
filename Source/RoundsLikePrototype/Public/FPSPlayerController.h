@@ -89,6 +89,9 @@ public:
 	void Client_OnMatchPhaseChanged(EMatchPhase NewPhase);
 
 	UFUNCTION(BlueprintCallable, Client, Reliable)
+	void Client_ResetPresentationRoundWinsDisplay();
+
+	UFUNCTION(BlueprintCallable, Client, Reliable)
 	void Client_PresentMatchState(FGamePlayerData PlayerOneData, FGamePlayerData PlayerTwoData, uint8 CurrentLoserID, bool IsFullPoint = false);
 
 	UFUNCTION(BlueprintCallable, Server, Reliable)

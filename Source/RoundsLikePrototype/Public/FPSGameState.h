@@ -171,6 +171,8 @@ protected:
 
     #pragma region Presentation
 public:
+    UFUNCTION()
+    void ResetPlayerRoundWins();
 
     UFUNCTION()
     void HandlePresentMatchState(bool IsFullPoint = false);

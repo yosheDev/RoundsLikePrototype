@@ -83,8 +83,6 @@ void AFPSGameState::AddPlayerState(APlayerState* PlayerState)
 void AFPSGameState::RemovePlayerState(APlayerState* PlayerState)
 {
     Super::RemovePlayerState(PlayerState);
-
-    OnLobbyPlayerArrayChanged.Broadcast();
 }
 
 #pragma region Loading Process
@@ -169,6 +167,25 @@ void AFPSGameState::HandleMatchPhaseChanged()
             {
                 PC->Client_SetCanSelectUI(false);
             }
+        }
+    }
+}
+
+void AFPSGameState::ResetPlayerRoundWins()
+{
+    PlayerOneRoundWins = 0;
+    PlayerTwoRoundWins = 0;
+    RoundWinHistory.Empty();
+
+    UpdateMatchSubsystem();
+
+    // Tells local controllers to reset the UI.
+    for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+    {
+        if (AFPSPlayerController* PC = Cast<AFPSPlayerController>(*It))
+        {
+            UE_LOG(LogTemp, Log, TEXT("PresentationLog: FPSGameState: Resettubg Presentation Round Wins on [%s]"), *PC->GetName());
+            PC->Client_ResetPresentationRoundWinsDisplay();
         }
     }
 }

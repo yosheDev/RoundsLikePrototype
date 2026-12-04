@@ -23,6 +23,8 @@ public class RoundsLikePrototype : ModuleRules
 			"CommonLoadingScreen",
 			"OnlineSubsystem",
     		"OnlineSubsystemUtils",
+			"SocketSubsystemSteamIP",
+			"SteamSockets",
             "AdvancedWidgets",
             "GameplayAbilities",
 			"GameplayTags",

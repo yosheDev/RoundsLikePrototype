@@ -12,6 +12,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Components/Button.h"
 #include "LobbyPlayerController.h"
+#include "Engine/World.h"
 
 void ULobbyMainWidget::NativeOnInitialized()
 {
@@ -43,6 +44,11 @@ void ULobbyMainWidget::NativeOnInitialized()
                 &ULobbyMainWidget::HandleStartMatchClicked
             );
         }
+    }
+
+    if (LeaveButton)
+    {
+        LeaveButton->OnClicked.AddDynamic(this, &ULobbyMainWidget::HandleLeaveClicked);
     }
 
     if (SteamFriendsWidget)
@@ -167,4 +173,14 @@ void ULobbyMainWidget::HandleStartMatchClicked()
     }
 
     LobbyController->ServerRequestStartMatch();
+}
+
+void ULobbyMainWidget::HandleLeaveClicked()
+{
+    USteamSessionSubsystem* SteamSubsystem = GetGameInstance()->GetSubsystem<USteamSessionSubsystem>();
+
+    if (IsValid(SteamSubsystem))
+    {
+        SteamSubsystem->CancelAndReturnToMainMenu(MainMenuWorld);
+    }
 }

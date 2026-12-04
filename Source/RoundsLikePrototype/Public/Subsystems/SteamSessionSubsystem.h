@@ -8,6 +8,7 @@
 #include "Interfaces/OnlineFriendsInterface.h"
 #include "Interfaces/OnlineIdentityInterface.h"
 #include "OnlineSessionSettings.h"
+#include "TimerManager.h"
 
 #include "SteamSessionSubsystem.generated.h"
 
@@ -91,6 +92,7 @@ enum class ERoomCodeSearchResult : uint8
     RoomFound
 };
 
+#pragma region Delegates
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
     FOnHostSessionComplete,
     bool,
@@ -125,6 +127,13 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
     ERoomCodeSearchResult,
     Result
 );
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
+    FOnMatchmakingFailed,
+    const FString&,
+    ErrorMessage
+);
+#pragma endregion
 
 UCLASS()
 class ROUNDSLIKEPROTOTYPE_API USteamSessionSubsystem : public UGameInstanceSubsystem
@@ -168,6 +177,13 @@ public:
     // Join completion
     UPROPERTY(BlueprintAssignable, Category = "Steam|Sessions")
     FOnJoinSessionResult OnJoinSessionComplete;
+
+    // Search for an available matchmaking lobby. Creates a new matchmaking lobby if none are available.
+    UFUNCTION(BlueprintCallable, Category = "Steam|Matchmaking")
+    void FindMatch();
+
+    UPROPERTY(BlueprintAssignable, Category = "Steam|Matchmaking")
+    FOnMatchmakingFailed OnMatchmakingFailed;
     #pragma endregion
 
     #pragma region Session Destruction
@@ -192,6 +208,9 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Steam|Friends")
     bool InviteFriend(const FString& FriendUserId);
     #pragma endregion
+
+    UFUNCTION(BlueprintCallable, Category = "Steam|Sessions")
+    void CancelAndReturnToMainMenu(TSoftObjectPtr<UWorld> MainMenuWorld);
 
     FString GetGameVersion() const;
 
@@ -238,6 +257,35 @@ private:
 
     int32 PendingHostNumPublicConnections = 2;
 
+    // Matchmaking search state
+    bool bSearchingForMatchmaking = false;
+    bool bJoiningMatchmaking = false;
+    int32 MatchmakingJoinRetryCount = 0;
+    static constexpr int32 MaxMatchmakingJoinRetries = 3;
+
+    void StartMatchmakingSearch();
+    void HandleMatchmakingJoinFailure(const FString& ErrorMessage);
+
+    // Matchmaking lobby reconciliation
+    bool bCreatingMatchmakingSession = false;
+    bool bHostingMatchmakingLobby = false;
+    bool bSearchingForLobbyReconciliation = false;
+
+    FTimerHandle LobbyReconciliationTimerHandle;
+
+    static constexpr float LobbyReconciliationInterval = 12.0f;
+
+    void StartLobbyReconciliationTimer();
+    void StopLobbyReconciliationTimer();
+
+    void CheckForOtherMatchmakingLobbies();
+    void HandleLobbyReconciliationSearchComplete(bool bWasSuccessful);
+
+    bool bPendingLobbyReconciliationJoin = false;
+    FOnlineSessionSearchResult PendingReconciliationTarget;
+    void BeginLobbyReconciliationHandoff(const FOnlineSessionSearchResult& TargetSession);
+    void FinishLobbyReconciliationHandoff(bool bDestroySucceeded);
+
     // Room code search
     FString RequestedRoomCode;
 
@@ -265,6 +313,16 @@ private:
         EOnJoinSessionCompleteResult::Type Result
     );
 
+    // Handle Joining matchmaking cleanup if failing after joining session
+    bool bPendingJoinCleanup = false;
+    bool bRetryMatchmakingAfterJoinCleanup = false;
+    FString PendingJoinCleanupError;
+    // Records why the join failed and starts destroying the partially joined session.
+    void BeginFailedJoinCleanup(bool bWasMatchmakingJoin, const FString& ErrorMessage);
+
+    // Resumes matchmaking if this was a matchmaking join, or reports an ordinary join failure otherwise.
+    void FinishFailedJoinCleanup(bool bDestroySucceeded);
+
     // Friend List
 
     FOnReadFriendsListComplete ReadFriendsListCompleteDelegate;
@@ -289,4 +347,16 @@ private:
     );
 
     bool IsSessionVersionCompatible(const FOnlineSessionSearchResult& SearchResult) const;
+
+    // Return-to-menu cancellation
+    bool bCancelingToMainMenu = false;
+    TSoftObjectPtr<UWorld> PendingMainMenuWorld;
+
+    void ContinueCancelAndReturnToMainMenu();
+    void FinishCancelAndReturnToMainMenu();
+
+public:
+
+    UFUNCTION(BlueprintCallable, BlueprintPure)
+    bool IsCurrentSessionMatchmaking() const;
 };

@@ -6,6 +6,7 @@
 #include "FPSGameState.h"
 #include "FPSPlayerState.h"
 #include "Subsystems/MatchInstanceSubsystem.h"
+#include "Subsystems/SteamSessionSubsystem.h"
 #include "Data/ArenaMaps.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -172,6 +173,15 @@ void AFPSLobbyGameMode::RegisterPlayer(AFPSPlayerState* PlayerState)
         IsValid(FPSGameState->PlayerOne) ? FPSGameState->PlayerOne->GetPlayerId() : INDEX_NONE,
         *GetNameSafe(FPSGameState->PlayerTwo),
         IsValid(FPSGameState->PlayerTwo) ? FPSGameState->PlayerTwo->GetPlayerId() : INDEX_NONE);
+
+    // If this is matchmaking, attempt to start match. Only succeeds if player count is reached.
+    USteamSessionSubsystem* SteamSubsystem = GetGameInstance()->GetSubsystem<USteamSessionSubsystem>();
+
+    if (IsValid(SteamSubsystem) && SteamSubsystem->IsCurrentSessionMatchmaking())
+    {
+        UE_LOG(LogTemp, Log, TEXT("LobbyLog: Matchmaking lobby detected. Checking automatic match start."));
+        TryStartMatch();
+    }
 }
 
 void AFPSLobbyGameMode::UnregisterPlayer(AFPSPlayerState* PlayerState)

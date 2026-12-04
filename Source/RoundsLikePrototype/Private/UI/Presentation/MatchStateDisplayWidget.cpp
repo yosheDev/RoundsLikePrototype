@@ -4,6 +4,12 @@
 #include "UI/Presentation/MatchStateDisplayWidget.h"
 #include "FPSPlayerController.h"
 
+void UMatchStateDisplayWidget::ResetRoundWinsDisplay_Implementation()
+{
+	// Functionality in BP.
+	// Resets the preexisting colors/display/data on widget for round wins. Used so it doesn't carry over round series.
+}
+
 void UMatchStateDisplayWidget::UpdateMatchStateDisplay_Implementation(FGamePlayerData PlayerOneData, FGamePlayerData PlayerTwoData, uint8 CurrentLoserID, bool isFullPoint)
 {
 	// Functionality in BP cause for widgets with specigic timing and animations that is just easier to work with.

@@ -317,6 +317,16 @@ void AFPSPlayerController::SetDisplayHUD(bool bShouldDisplay)
 	}
 }
 
+void AFPSPlayerController::Client_ResetPresentationRoundWinsDisplay_Implementation()
+{
+	UE_LOG(LogTemp, Log, TEXT("PresentationLog: FPSPlayerController::ResetPresentationRoundWinsDisplay()"));
+
+	if (AFPSHudController* HUD = Cast<AFPSHudController>(GetHUD()))
+	{
+		HUD->ResetPresentationRoundWinsDisplay();
+	}
+}
+
 void AFPSPlayerController::Client_PresentMatchState_Implementation(FGamePlayerData PlayerOneData, FGamePlayerData PlayerTwoData, uint8 CurrentLoserID, bool IsFullPoint)
 {
 	UE_LOG(LogTemp, Log, TEXT("PresentationLog: FPSPlayerController::PresentMatchState()"));

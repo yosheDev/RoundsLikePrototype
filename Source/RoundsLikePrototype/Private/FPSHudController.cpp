@@ -135,6 +135,17 @@ UMatchStateDisplayWidget* AFPSHudController::GetMatchStateDisplayWidget()
     }
 }
 
+void AFPSHudController::ResetPresentationRoundWinsDisplay()
+{
+    if (MatchStateDisplayWidget)
+    {
+        if (IsValid(MatchStateDisplayWidget))
+        {
+            MatchStateDisplayWidget->ResetRoundWinsDisplay();
+        }
+    }
+}
+
 void AFPSHudController::PresentMatchState(FGamePlayerData PlayerOneData, FGamePlayerData PlayerTwoData, uint8 CurrentLoserID, bool IsFullPoint)
 {
     UE_LOG(LogTemp, Log, TEXT("PresentationLog: FPSHudController::PresentMatchState()"));

@@ -14,6 +14,8 @@
 #include "Online/OnlineSessionNames.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Math/UnrealMathUtility.h"
+#include "TimerManager.h"
+#include "Kismet/GameplayStatics.h"
 
 const FName USteamSessionSubsystem::SESSION_TYPE_KEY(TEXT("SESSION_TYPE"));
 const FName USteamSessionSubsystem::MATCH_STATE_KEY(TEXT("MATCH_STATE"));
@@ -74,6 +76,8 @@ void USteamSessionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 void USteamSessionSubsystem::Deinitialize()
 {
+    StopLobbyReconciliationTimer();
+
     if (SessionInterface.IsValid() &&
         SessionInviteAcceptedDelegateHandle.IsValid())
     {
@@ -91,6 +95,7 @@ void USteamSessionSubsystem::Deinitialize()
     Super::Deinitialize();
 }
 
+#pragma region Create / Destroy Session
 FString USteamSessionSubsystem::GenerateRoomCode() const
 {
     static const TCHAR Characters[] = TEXT("23456789ABCDEFGHJKLMNPQRSTUVWXYZ");
@@ -134,6 +139,13 @@ void USteamSessionSubsystem::HostSession(int32 NumPublicConnections)
 
 void USteamSessionSubsystem::CreateSessionInternal(int32 NumPublicConnections, ESteamSessionType SessionType, const FString& RoomCode)
 {
+    bCreatingMatchmakingSession = false;
+
+    if (bCancelingToMainMenu)
+    {
+        return;
+    }
+
     if (!SessionInterface.IsValid())
     {
         UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: Session Interface is invalid!"));
@@ -161,6 +173,8 @@ void USteamSessionSubsystem::CreateSessionInternal(int32 NumPublicConnections, E
         return;
     }
 
+    bCreatingMatchmakingSession = (SessionType == ESteamSessionType::Matchmaking);
+
     // Configure session settings.
     FOnlineSessionSettings SessionSettings;
 
@@ -170,13 +184,13 @@ void USteamSessionSubsystem::CreateSessionInternal(int32 NumPublicConnections, E
 
     SessionSettings.bShouldAdvertise = true;
     SessionSettings.bAllowJoinInProgress = true;
-    SessionSettings.bAllowInvites = true;
+    SessionSettings.bAllowInvites = (SessionType == ESteamSessionType::PlayerHosted);
 
     SessionSettings.bUsesPresence = true;
     SessionSettings.bUseLobbiesIfAvailable = true;
 
-    SessionSettings.bAllowJoinViaPresence = true;
-    SessionSettings.bAllowJoinViaPresenceFriendsOnly = true;
+    SessionSettings.bAllowJoinViaPresence = (SessionType == ESteamSessionType::PlayerHosted);
+    SessionSettings.bAllowJoinViaPresenceFriendsOnly = false;
 
     // Advertise session metadata through Steam.
     SessionSettings.Set(
@@ -227,6 +241,8 @@ void USteamSessionSubsystem::CreateSessionInternal(int32 NumPublicConnections, E
 
         CreateSessionCompleteDelegateHandle.Reset();
 
+        bCreatingMatchmakingSession = false;
+
         UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: CreateSession request failed to start!"));
 
         OnHostSessionComplete.Broadcast(false);
@@ -237,8 +253,12 @@ void USteamSessionSubsystem::DestroySession()
 {
     if (!SessionInterface.IsValid())
     {
-        UE_LOG(LogTemp, Error,
-            TEXT("SteamSessionSubsystem: Cannot destroy session. Session Interface is invalid."));
+        UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: Cannot destroy session. Session Interface is invalid."));
+
+        if (bPendingLobbyReconciliationJoin)
+        {
+            FinishLobbyReconciliationHandoff(false);
+        }
 
         OnDestroySessionComplete.Broadcast(false);
         return;
@@ -248,8 +268,12 @@ void USteamSessionSubsystem::DestroySession()
 
     if (!SessionInterface->GetNamedSession(SessionName))
     {
-        UE_LOG(LogTemp, Warning,
-            TEXT("SteamSessionSubsystem: No active session to destroy."));
+        UE_LOG(LogTemp, Warning, TEXT("SteamSessionSubsystem: No active session to destroy."));
+
+        if (bPendingLobbyReconciliationJoin)
+        {
+            FinishLobbyReconciliationHandoff(true);
+        }
 
         // Nothing exists to destroy, so cleanup is effectively complete.
         OnDestroySessionComplete.Broadcast(true);
@@ -277,32 +301,56 @@ void USteamSessionSubsystem::DestroySession()
 
         DestroySessionCompleteDelegateHandle.Reset();
 
-        UE_LOG(LogTemp, Error,
-            TEXT("SteamSessionSubsystem: DestroySession request failed to start."));
+        if (bPendingJoinCleanup)
+        {
+            FinishFailedJoinCleanup(false);
+        }
 
+        if (bPendingLobbyReconciliationJoin)
+        {
+            FinishLobbyReconciliationHandoff(false);
+        }
+
+        UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: DestroySession request failed to start."));
         OnDestroySessionComplete.Broadcast(false);
     }
 }
 
-void USteamSessionSubsystem::HandleDestroySessionComplete(
-    FName SessionName,
-    bool bWasSuccessful)
+void USteamSessionSubsystem::HandleDestroySessionComplete(FName SessionName, bool bWasSuccessful)
 {
-    SessionInterface->ClearOnDestroySessionCompleteDelegate_Handle(
-        DestroySessionCompleteDelegateHandle
-    );
+    StopLobbyReconciliationTimer();
+    bHostingMatchmakingLobby = false;
 
+    SessionInterface->ClearOnDestroySessionCompleteDelegate_Handle(DestroySessionCompleteDelegateHandle);
     DestroySessionCompleteDelegateHandle.Reset();
-
-    UE_LOG(LogTemp, Log,
-        TEXT("SteamSessionSubsystem: DestroySessionComplete. Session=%s Success=%s"),
-        *SessionName.ToString(),
-        bWasSuccessful ? TEXT("TRUE") : TEXT("FALSE")
-    );
 
     if (bWasSuccessful)
     {
         HostedRoomCode.Empty();
+    }
+
+    if (bCancelingToMainMenu)
+    {
+        if (!bWasSuccessful)
+        {
+            UE_LOG(LogTemp, Warning,
+                TEXT("SteamSessionSubsystem: Session destruction failed while returning to menu. Returning anyway."));
+        }
+
+        OnDestroySessionComplete.Broadcast(bWasSuccessful);
+
+        FinishCancelAndReturnToMainMenu();
+        return;
+    }
+
+    if (bPendingJoinCleanup)
+    {
+        FinishFailedJoinCleanup(bWasSuccessful);
+    }
+
+    if (bPendingLobbyReconciliationJoin)
+    {
+        FinishLobbyReconciliationHandoff(bWasSuccessful);
     }
 
     OnDestroySessionComplete.Broadcast(bWasSuccessful);
@@ -314,15 +362,525 @@ void USteamSessionSubsystem::HandleCreateSessionComplete(FName SessionName, bool
 
     CreateSessionCompleteDelegateHandle.Reset();
 
+    const bool bWasMatchmakingSession = bCreatingMatchmakingSession;
+    bCreatingMatchmakingSession = false;
+
+    if (bCancelingToMainMenu)
+    {
+        ContinueCancelAndReturnToMainMenu();
+        return;
+    }
+
     UE_LOG(LogTemp, Log,
         TEXT("SteamSessionSubsystem: CreateSessionComplete. Session=%s Success=%s"),
         *SessionName.ToString(),
         bWasSuccessful ? TEXT("TRUE") : TEXT("FALSE")
     );
 
+    if (bWasSuccessful && bWasMatchmakingSession)
+    {
+        bHostingMatchmakingLobby = true;
+        UE_LOG(LogTemp, Log, TEXT("SteamSessionSubsystem: Matchmaking lobby created. Starting reconciliation timer."));
+        StartLobbyReconciliationTimer();
+    }
+
     OnHostSessionComplete.Broadcast(bWasSuccessful);
 }
+#pragma endregion
 
+#pragma region Matchmaking
+void USteamSessionSubsystem::FindMatch()
+{
+    MatchmakingJoinRetryCount = 0;
+
+    UE_LOG(LogTemp, Log, TEXT("SteamSessionSubsystem: Starting matchmaking."));
+
+    StartMatchmakingSearch();
+}
+
+void USteamSessionSubsystem::StartMatchmakingSearch()
+{
+    if (bCancelingToMainMenu)
+    {
+        return;
+    }
+
+    if (!SessionInterface.IsValid())
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SteamSessionSubsystem: Cannot start matchmaking. Session interface is invalid."));
+
+        OnMatchmakingFailed.Broadcast(TEXT("Session interface is unavailable."));
+
+        return;
+    }
+
+    const FName SessionName = FName(TEXT("GameSession"));
+
+    // Don't start matchmaking if we already have a session.
+    if (SessionInterface->GetNamedSession(SessionName))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SteamSessionSubsystem: Cannot start matchmaking while already in a session."));
+        return;
+    }
+
+    // Prevent overlapping session searches.
+    if (FindSessionsCompleteDelegateHandle.IsValid())
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SteamSessionSubsystem: A session search is already in progress."));
+        return;
+    }
+
+    bSearchingForMatchmaking = true;
+
+    SessionSearch = MakeShared<FOnlineSessionSearch>();
+    SessionSearch->bIsLanQuery = false;
+    SessionSearch->MaxSearchResults = 100;
+
+    SessionSearch->QuerySettings.Set(
+        SEARCH_LOBBIES,
+        true,
+        EOnlineComparisonOp::Equals
+    );
+
+    SessionSearch->QuerySettings.Set(
+        SESSION_TYPE_KEY,
+        FString(TEXT("Matchmaking")),
+        EOnlineComparisonOp::Equals
+    );
+
+    SessionSearch->QuerySettings.Set(
+        MATCH_STATE_KEY,
+        FString(TEXT("Waiting")),
+        EOnlineComparisonOp::Equals
+    );
+
+    SessionSearch->QuerySettings.Set(
+        GAME_VERSION_KEY,
+        GetGameVersion(),
+        EOnlineComparisonOp::Equals
+    );
+
+    FindSessionsCompleteDelegate =
+        FOnFindSessionsCompleteDelegate::CreateUObject(
+            this,
+            &USteamSessionSubsystem::HandleFindSessionsComplete
+        );
+
+    FindSessionsCompleteDelegateHandle =
+        SessionInterface->AddOnFindSessionsCompleteDelegate_Handle(
+            FindSessionsCompleteDelegate
+        );
+
+    const bool bSearchStarted = SessionInterface->FindSessions(
+        0,
+        SessionSearch.ToSharedRef()
+    );
+
+    if (!bSearchStarted)
+    {
+        SessionInterface->ClearOnFindSessionsCompleteDelegate_Handle(
+            FindSessionsCompleteDelegateHandle
+        );
+
+        FindSessionsCompleteDelegateHandle.Reset();
+        bSearchingForMatchmaking = false;
+
+        UE_LOG(LogTemp, Warning, TEXT("SteamSessionSubsystem: Failed to start matchmaking search."));
+        OnMatchmakingFailed.Broadcast(TEXT("Failed to start matchmaking search."));
+    }
+    else
+    {
+        UE_LOG(LogTemp, Log, TEXT("SteamSessionSubsystem: Searching for available matchmaking lobbies."));
+    }
+}
+
+void USteamSessionSubsystem::HandleMatchmakingJoinFailure(const FString& ErrorMessage)
+{
+    if (bCancelingToMainMenu)
+    {
+        return;
+    }
+
+    if (MatchmakingJoinRetryCount >= MaxMatchmakingJoinRetries)
+    {
+        UE_LOG(
+            LogTemp,
+            Warning,
+            TEXT("SteamSessionSubsystem: Matchmaking exhausted %d retries. Creating a new lobby. %s"),
+            MatchmakingJoinRetryCount,
+            *ErrorMessage
+        );
+
+        MatchmakingJoinRetryCount = 0;
+
+        const FName SessionName(TEXT("GameSession"));
+
+        // We can only create a replacement lobby if no session remains.
+        if (SessionInterface.IsValid() &&
+            !SessionInterface->GetNamedSession(SessionName))
+        {
+            CreateSessionInternal(
+                2,
+                ESteamSessionType::Matchmaking,
+                FString()
+            );
+        }
+        else
+        {
+            UE_LOG(
+                LogTemp,
+                Error,
+                TEXT("SteamSessionSubsystem: Cannot create replacement matchmaking lobby because a session still exists or the interface is invalid.")
+            );
+
+            OnMatchmakingFailed.Broadcast(ErrorMessage);
+        }
+
+        return;
+    }
+
+    ++MatchmakingJoinRetryCount;
+
+    UE_LOG(
+        LogTemp,
+        Warning,
+        TEXT("SteamSessionSubsystem: Matchmaking retry %d/%d. %s"),
+        MatchmakingJoinRetryCount,
+        MaxMatchmakingJoinRetries,
+        *ErrorMessage
+    );
+
+    StartMatchmakingSearch();
+}
+#pragma endregion
+
+#pragma region Matchmaking Lobby Reconcilation
+void USteamSessionSubsystem::StartLobbyReconciliationTimer()
+{
+    if (!GetWorld())
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SteamSessionSubsystem: Cannot start reconciliation timer. World is invalid."));
+        return;
+    }
+
+    StopLobbyReconciliationTimer();
+
+    const float InitialDelay = FMath::FRandRange(5.0f, 10.0f);
+
+    GetWorld()->GetTimerManager().SetTimer(
+        LobbyReconciliationTimerHandle,
+        this,
+        &USteamSessionSubsystem::CheckForOtherMatchmakingLobbies,
+        LobbyReconciliationInterval,
+        true,
+        InitialDelay
+    );
+
+    UE_LOG(LogTemp, Log, TEXT("SteamSessionSubsystem: Lobby reconciliation scheduled. Initial delay=%.2f seconds, interval=%.2f seconds."), InitialDelay, LobbyReconciliationInterval);
+}
+
+void USteamSessionSubsystem::StopLobbyReconciliationTimer()
+{
+    if (GetWorld() && LobbyReconciliationTimerHandle.IsValid())
+    {
+        GetWorld()->GetTimerManager().ClearTimer(
+            LobbyReconciliationTimerHandle
+        );
+    }
+}
+
+void USteamSessionSubsystem::CheckForOtherMatchmakingLobbies()
+{
+    if (!bHostingMatchmakingLobby || !SessionInterface.IsValid())
+    {
+        return;
+    }
+
+    const FName SessionName(TEXT("GameSession"));
+
+    if (!SessionInterface->GetNamedSession(SessionName))
+    {
+        UE_LOG(
+            LogTemp,
+            Warning,
+            TEXT("SteamSessionSubsystem: Reconciliation stopped because the matchmaking session no longer exists.")
+        );
+
+        StopLobbyReconciliationTimer();
+        bHostingMatchmakingLobby = false;
+        return;
+    }
+
+    // Do not overlap any existing session search.
+    if (FindSessionsCompleteDelegateHandle.IsValid() ||
+        bSearchingByRoomCode ||
+        bSearchingForMatchmaking ||
+        bSearchingForLobbyReconciliation)
+    {
+        return;
+    }
+
+    bSearchingForLobbyReconciliation = true;
+
+    SessionSearch = MakeShared<FOnlineSessionSearch>();
+    SessionSearch->bIsLanQuery = false;
+    SessionSearch->MaxSearchResults = 100;
+
+    SessionSearch->QuerySettings.Set(
+        SEARCH_LOBBIES,
+        true,
+        EOnlineComparisonOp::Equals
+    );
+
+    SessionSearch->QuerySettings.Set(
+        SESSION_TYPE_KEY,
+        FString(TEXT("Matchmaking")),
+        EOnlineComparisonOp::Equals
+    );
+
+    SessionSearch->QuerySettings.Set(
+        MATCH_STATE_KEY,
+        FString(TEXT("Waiting")),
+        EOnlineComparisonOp::Equals
+    );
+
+    SessionSearch->QuerySettings.Set(
+        GAME_VERSION_KEY,
+        GetGameVersion(),
+        EOnlineComparisonOp::Equals
+    );
+
+    FindSessionsCompleteDelegate =
+        FOnFindSessionsCompleteDelegate::CreateUObject(
+            this,
+            &USteamSessionSubsystem::HandleFindSessionsComplete
+        );
+
+    FindSessionsCompleteDelegateHandle =
+        SessionInterface->AddOnFindSessionsCompleteDelegate_Handle(
+            FindSessionsCompleteDelegate
+        );
+
+    const bool bStarted = SessionInterface->FindSessions(
+        0,
+        SessionSearch.ToSharedRef()
+    );
+
+    if (!bStarted)
+    {
+        SessionInterface->ClearOnFindSessionsCompleteDelegate_Handle(
+            FindSessionsCompleteDelegateHandle
+        );
+
+        FindSessionsCompleteDelegateHandle.Reset();
+        bSearchingForLobbyReconciliation = false;
+
+        UE_LOG(
+            LogTemp,
+            Warning,
+            TEXT("SteamSessionSubsystem: Failed to start lobby reconciliation search.")
+        );
+
+        return;
+    }
+
+    UE_LOG(
+        LogTemp,
+        Log,
+        TEXT("SteamSessionSubsystem: Searching for other available matchmaking lobbies.")
+    );
+}
+
+void USteamSessionSubsystem::HandleLobbyReconciliationSearchComplete(bool bWasSuccessful)
+{
+    bSearchingForLobbyReconciliation = false;
+
+    if (!bWasSuccessful || !SessionSearch.IsValid())
+    {
+        UE_LOG(
+            LogTemp,
+            Warning,
+            TEXT("SteamSessionSubsystem: Lobby reconciliation search failed.")
+        );
+        return;
+    }
+
+    if (!IdentityInterface.IsValid())
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SteamSessionSubsystem: Cannot reconcile lobbies. Identity interface is invalid."));
+        return;
+    }
+
+    const TSharedPtr<const FUniqueNetId> LocalUserId =
+        IdentityInterface->GetUniquePlayerId(0);
+
+    if (!LocalUserId.IsValid())
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SteamSessionSubsystem: Cannot reconcile lobbies. Local Steam ID is invalid."));
+        return;
+    }
+
+    const FString LocalSteamId = LocalUserId->ToString();
+
+    FString BestCandidateSteamId;
+    FOnlineSessionSearchResult BestCandidate;
+    bool bFoundBetterLobby = false;
+
+    for (const FOnlineSessionSearchResult& SearchResult : SessionSearch->SearchResults)
+    {
+        if (!SearchResult.IsValid())
+        {
+            continue;
+        }
+
+        FString SessionType;
+        FString MatchState;
+        FString GameVersion;
+
+        if (!SearchResult.Session.SessionSettings.Get(
+            SESSION_TYPE_KEY, SessionType) ||
+            SessionType != TEXT("Matchmaking"))
+        {
+            continue;
+        }
+
+        if (!SearchResult.Session.SessionSettings.Get(
+            MATCH_STATE_KEY, MatchState) ||
+            MatchState != TEXT("Waiting"))
+        {
+            continue;
+        }
+
+        if (!SearchResult.Session.SessionSettings.Get(
+            GAME_VERSION_KEY, GameVersion) ||
+            GameVersion != GetGameVersion())
+        {
+            continue;
+        }
+
+        if (SearchResult.Session.NumOpenPublicConnections <= 0)
+        {
+            continue;
+        }
+
+        const FString CandidateSteamId = SearchResult.Session.OwningUserId->ToString();
+
+        // Ignore our own lobby.
+        if (CandidateSteamId == LocalSteamId)
+        {
+            continue;
+        }
+
+        // Only consider lobbies whose owner has priority over us.
+        if (CandidateSteamId >= LocalSteamId)
+        {
+            continue;
+        }
+
+        if (!bFoundBetterLobby ||
+            CandidateSteamId < BestCandidateSteamId)
+        {
+            BestCandidateSteamId = CandidateSteamId;
+            BestCandidate = SearchResult;
+            bFoundBetterLobby = true;
+        }
+    }
+
+    if (bFoundBetterLobby)
+    {
+        UE_LOG(
+            LogTemp,
+            Warning,
+            TEXT("SteamSessionSubsystem: Another matchmaking lobby has priority. LocalSteamID=%s PreferredSteamID=%s Lobby=%s"),
+            *LocalSteamId,
+            *BestCandidateSteamId,
+            *BestCandidate.GetSessionIdStr()
+        );
+
+        BeginLobbyReconciliationHandoff(BestCandidate);
+        return;
+    }
+
+    UE_LOG(LogTemp, Log, TEXT("SteamSessionSubsystem: This lobby retains host priority. LocalSteamID=%s"), *LocalSteamId);
+}
+
+void USteamSessionSubsystem::BeginLobbyReconciliationHandoff(const FOnlineSessionSearchResult& TargetSession)
+{
+    if (bPendingLobbyReconciliationJoin || !TargetSession.IsValid())
+    {
+        return;
+    }
+
+    UE_LOG(
+        LogTemp,
+        Warning,
+        TEXT("SteamSessionSubsystem: Beginning matchmaking lobby handoff. Target=%s"),
+        *TargetSession.GetSessionIdStr()
+    );
+
+    // Preserve the target before destroying our current session.
+    PendingReconciliationTarget = TargetSession;
+    bPendingLobbyReconciliationJoin = true;
+
+    // No more reconciliation searches while handing off.
+    StopLobbyReconciliationTimer();
+
+    // Destroy our current lobby first. Steam only allows one active session.
+    DestroySession();
+}
+
+void USteamSessionSubsystem::FinishLobbyReconciliationHandoff(bool bDestroySucceeded)
+{
+    if (!bPendingLobbyReconciliationJoin)
+    {
+        return;
+    }
+
+    bPendingLobbyReconciliationJoin = false;
+
+    if (!bDestroySucceeded)
+    {
+        UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: Failed to destroy matchmaking lobby during handoff."));
+
+        PendingReconciliationTarget = FOnlineSessionSearchResult();
+
+        const FName SessionName(TEXT("GameSession"));
+
+        const bool bOriginalSessionStillExists = SessionInterface.IsValid() && SessionInterface->GetNamedSession(SessionName);
+
+        if (bOriginalSessionStillExists)
+        {
+            // We are still hosting our original lobby.
+            bHostingMatchmakingLobby = true;
+            StartLobbyReconciliationTimer();
+        }
+        else
+        {
+            // The old lobby is gone, so resume matchmaking recovery.
+            bHostingMatchmakingLobby = false;
+            HandleMatchmakingJoinFailure(TEXT("The previous matchmaking lobby could not be destroyed and is no longer available."));
+        }
+
+        return;
+    }
+
+    UE_LOG(LogTemp, Log, TEXT("SteamSessionSubsystem: Previous lobby destroyed. Joining preferred matchmaking lobby."));
+
+    bHostingMatchmakingLobby = false;
+
+    // Give the existing matchmaking retry system responsibility for failures.
+    bJoiningMatchmaking = true;
+    MatchmakingJoinRetryCount = 0;
+
+    const FOnlineSessionSearchResult TargetSession = PendingReconciliationTarget;
+
+    PendingReconciliationTarget = FOnlineSessionSearchResult();
+
+    JoinSessionInternal(TargetSession, 0);
+}
+#pragma endregion
+
+#pragma region Find Session
 void USteamSessionSubsystem::FindSessions(int32 MaxSearchResults)
 {
     if (!SessionInterface.IsValid())
@@ -515,13 +1073,27 @@ void USteamSessionSubsystem::FindSessionByRoomCode(const FString& RoomCode)
 
 void USteamSessionSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
 {
-    SessionInterface->ClearOnFindSessionsCompleteDelegate_Handle(
-        FindSessionsCompleteDelegateHandle
-    );
+    SessionInterface->ClearOnFindSessionsCompleteDelegate_Handle(FindSessionsCompleteDelegateHandle);
 
     FindSessionsCompleteDelegateHandle.Reset();
 
-    #pragma region Found Via Room Code
+    if (bCancelingToMainMenu)
+    {
+        bSearchingForMatchmaking = false;
+        bSearchingByRoomCode = false;
+        bSearchingForLobbyReconciliation = false;
+
+        ContinueCancelAndReturnToMainMenu();
+        return;
+    }
+
+    if (bSearchingForLobbyReconciliation)
+    {
+        HandleLobbyReconciliationSearchComplete(bWasSuccessful);
+        return;
+    }
+
+#pragma region Found Via Room Code
     if (bSearchingByRoomCode)
     {
         bSearchingByRoomCode = false;
@@ -683,6 +1255,7 @@ void USteamSessionSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
             ERoomCodeSearchResult::RoomFound
         );
 
+        bJoiningMatchmaking = false;
         JoinSessionInternal(
             MatchingSessions[0],
             0
@@ -690,7 +1263,99 @@ void USteamSessionSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
 
         return;
     }
-    #pragma endregion
+#pragma endregion
+
+#pragma region Found Via Matchmaking
+    if (bSearchingForMatchmaking)
+    {
+        bSearchingForMatchmaking = false;
+
+        if (!bWasSuccessful || !SessionSearch.IsValid())
+        {
+            UE_LOG(LogTemp, Warning, TEXT("SteamSessionSubsystem: Matchmaking search failed."));
+
+            OnMatchmakingFailed.Broadcast(TEXT("Matchmaking search did not complete successfully."));
+            return;
+        }
+
+        FOnlineSessionSearchResult BestMatch;
+        bool bFoundMatch = false;
+
+        for (const FOnlineSessionSearchResult& SearchResult : SessionSearch->SearchResults)
+        {
+            if (!SearchResult.IsValid())
+            {
+                continue;
+            }
+
+            FString SessionType;
+            FString MatchState;
+            FString GameVersion;
+
+            const bool bHasSessionType = SearchResult.Session.SessionSettings.Get(SESSION_TYPE_KEY, SessionType);
+
+            const bool bHasMatchState = SearchResult.Session.SessionSettings.Get(MATCH_STATE_KEY, MatchState);
+
+            const bool bHasGameVersion = SearchResult.Session.SessionSettings.Get(GAME_VERSION_KEY, GameVersion);
+
+            if (!bHasSessionType || SessionType != TEXT("Matchmaking"))
+            {
+                continue;
+            }
+
+            if (!bHasMatchState || MatchState != TEXT("Waiting"))
+            {
+                continue;
+            }
+
+            if (!bHasGameVersion || GameVersion != GetGameVersion())
+            {
+                continue;
+            }
+
+            // The lobby must have room for another player.
+            if (SearchResult.Session.NumOpenPublicConnections <= 0)
+            {
+                continue;
+            }
+
+            // Prefer the lobby with the lowest ping.
+            if (!bFoundMatch || SearchResult.PingInMs < BestMatch.PingInMs)
+            {
+                BestMatch = SearchResult;
+                bFoundMatch = true;
+            }
+        }
+
+        if (bFoundMatch)
+        {
+            UE_LOG(
+                LogTemp,
+                Log,
+                TEXT("SteamSessionSubsystem: Found matchmaking lobby. Ping=%d ms. Joining..."),
+                BestMatch.PingInMs
+            );
+
+            bJoiningMatchmaking = true;
+            JoinSessionInternal(BestMatch, 0);
+            return;
+        }
+
+        UE_LOG(
+            LogTemp,
+            Log,
+            TEXT("SteamSessionSubsystem: No available matchmaking lobbies found. Creating a new lobby.")
+        );
+
+        CreateSessionInternal(
+            2,
+            ESteamSessionType::Matchmaking,
+            FString()
+        );
+
+        return;
+    }
+#pragma endregion
 
     TArray<FSteamSessionInfo> FoundSessions;
 
@@ -773,7 +1438,9 @@ void USteamSessionSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
 
     OnSessionsFound.Broadcast(bWasSuccessful, FoundSessions);
 }
+#pragma endregion
 
+#pragma region Join Session
 void USteamSessionSubsystem::JoinSession(int32 SessionIndex)
 {
     if (!SessionSearch.IsValid() ||
@@ -787,6 +1454,7 @@ void USteamSessionSubsystem::JoinSession(int32 SessionIndex)
         return;
     }
 
+    bJoiningMatchmaking = false;
     JoinSessionInternal(SessionSearch->SearchResults[SessionIndex], 0);
 }
 
@@ -794,21 +1462,46 @@ void USteamSessionSubsystem::JoinSessionInternal(
     const FOnlineSessionSearchResult& SearchResult,
     int32 LocalUserNum)
 {
+    if (bCancelingToMainMenu)
+    {
+        return;
+    }
+
     if (!SessionInterface.IsValid() || !SearchResult.IsValid())
     {
         UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: Invalid session interface or search result."));
-        OnJoinSessionComplete.Broadcast(false);
+
+        const bool bWasMatchmakingJoin = bJoiningMatchmaking;
+        bJoiningMatchmaking = false;
+
+        if (bWasMatchmakingJoin)
+        {
+            HandleMatchmakingJoinFailure(TEXT("The matchmaking session result was invalid."));
+        }
+        else
+        {
+            OnJoinSessionComplete.Broadcast(false);
+        }
+
         return;
     }
 
     if (!IsSessionVersionCompatible(SearchResult))
     {
-        UE_LOG(LogTemp, Warning,
-            TEXT("SteamSessionSubsystem: Cannot join session. Version mismatch. Local=%s"),
-            *GetGameVersion()
-        );
+        UE_LOG(LogTemp, Warning, TEXT("SteamSessionSubsystem: Cannot join session. Version mismatch. Local=%s"), *GetGameVersion());
 
-        OnJoinSessionComplete.Broadcast(false);
+        const bool bWasMatchmakingJoin = bJoiningMatchmaking;
+        bJoiningMatchmaking = false;
+
+        if (bWasMatchmakingJoin)
+        {
+            HandleMatchmakingJoinFailure(TEXT("The matchmaking lobby has an incompatible game version."));
+        }
+        else
+        {
+            OnJoinSessionComplete.Broadcast(false);
+        }
+
         return;
     }
 
@@ -833,15 +1526,23 @@ void USteamSessionSubsystem::JoinSessionInternal(
 
     if (!bStarted)
     {
-        SessionInterface->ClearOnJoinSessionCompleteDelegate_Handle(
-            JoinSessionCompleteDelegateHandle
-        );
+        SessionInterface->ClearOnJoinSessionCompleteDelegate_Handle(JoinSessionCompleteDelegateHandle);
 
         JoinSessionCompleteDelegateHandle.Reset();
 
         UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: JoinSession request failed to start!"));
 
-        OnJoinSessionComplete.Broadcast(false);
+        const bool bWasMatchmakingJoin = bJoiningMatchmaking;
+        bJoiningMatchmaking = false;
+
+        if (bWasMatchmakingJoin)
+        {
+            HandleMatchmakingJoinFailure(TEXT("The matchmaking join request failed to start."));
+        }
+        else
+        {
+            OnJoinSessionComplete.Broadcast(false);
+        }
     }
 }
 
@@ -849,23 +1550,29 @@ void USteamSessionSubsystem::HandleJoinSessionComplete(
     FName SessionName,
     EOnJoinSessionCompleteResult::Type Result)
 {
-    SessionInterface->ClearOnJoinSessionCompleteDelegate_Handle(
-        JoinSessionCompleteDelegateHandle
-    );
+    SessionInterface->ClearOnJoinSessionCompleteDelegate_Handle(JoinSessionCompleteDelegateHandle);
 
     JoinSessionCompleteDelegateHandle.Reset();
 
-    const bool bWasSuccessful =
-        Result == EOnJoinSessionCompleteResult::Success;
+    const bool bWasMatchmakingJoin = bJoiningMatchmaking;
+    bJoiningMatchmaking = false;
 
-    UE_LOG(LogTemp, Log,
-        TEXT("SteamSessionSubsystem: JoinSessionComplete. Success=%s Result=%d"),
-        bWasSuccessful ? TEXT("TRUE") : TEXT("FALSE"),
-        static_cast<int32>(Result)
-    );
-
-    if (!bWasSuccessful)
+    if (bCancelingToMainMenu)
     {
+        ContinueCancelAndReturnToMainMenu();
+        return;
+    }
+
+    if (Result != EOnJoinSessionCompleteResult::Success)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SteamSessionSubsystem: Join failed. Result=%d"), static_cast<int32>(Result));
+
+        if (bWasMatchmakingJoin)
+        {
+            HandleMatchmakingJoinFailure(TEXT("Failed to join the matchmaking lobby."));
+            return;
+        }
+
         OnJoinSessionComplete.Broadcast(false);
         return;
     }
@@ -873,29 +1580,32 @@ void USteamSessionSubsystem::HandleJoinSessionComplete(
     // Get the connection address.
     FString ConnectString;
 
-    if (!SessionInterface->GetResolvedConnectString(
-        SessionName,
-        ConnectString))
+    if (!SessionInterface->GetResolvedConnectString(SessionName, ConnectString))
     {
-        UE_LOG(LogTemp, Error,
-            TEXT("SteamSessionSubsystem: Failed to resolve connection string!"));
+        UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: Failed to resolve connection string!"));
 
-        OnJoinSessionComplete.Broadcast(false);
+        BeginFailedJoinCleanup(
+            bWasMatchmakingJoin,
+            TEXT("Failed to resolve the matchmaking connection string.")
+        );
+
         return;
     }
 
     // Find the local player controller.
     UWorld* World = GetWorld();
 
-    APlayerController* PlayerController =
-        World ? World->GetFirstPlayerController() : nullptr;
+    APlayerController* PlayerController = World ? World->GetFirstPlayerController() : nullptr;
 
     if (!PlayerController)
     {
-        UE_LOG(LogTemp, Error,
-            TEXT("SteamSessionSubsystem: Could not find PlayerController!"));
+        UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: Could not find PlayerController!"));
 
-        OnJoinSessionComplete.Broadcast(false);
+        BeginFailedJoinCleanup(
+            bWasMatchmakingJoin,
+            TEXT("Could not find a PlayerController after joining the matchmaking lobby.")
+        );
+
         return;
     }
 
@@ -913,6 +1623,88 @@ void USteamSessionSubsystem::HandleJoinSessionComplete(
     OnJoinSessionComplete.Broadcast(true);
 }
 
+void USteamSessionSubsystem::BeginFailedJoinCleanup(
+    bool bWasMatchmakingJoin,
+    const FString& ErrorMessage)
+{
+    bPendingJoinCleanup = true;
+    bRetryMatchmakingAfterJoinCleanup = bWasMatchmakingJoin;
+    PendingJoinCleanupError = ErrorMessage;
+
+    if (!SessionInterface.IsValid())
+    {
+        FinishFailedJoinCleanup(false);
+        return;
+    }
+
+    const FName SessionName(TEXT("GameSession"));
+
+    // If there is no registered session, there is nothing to destroy.
+    if (!SessionInterface->GetNamedSession(SessionName))
+    {
+        FinishFailedJoinCleanup(true);
+        return;
+    }
+
+    UE_LOG(
+        LogTemp,
+        Warning,
+        TEXT("SteamSessionSubsystem: Cleaning up failed join. Matchmaking=%s"),
+        bWasMatchmakingJoin ? TEXT("true") : TEXT("false")
+    );
+
+    DestroySession();
+}
+
+void USteamSessionSubsystem::FinishFailedJoinCleanup(bool bDestroySucceeded)
+{
+    if (!bPendingJoinCleanup)
+    {
+        return;
+    }
+
+    const bool bWasMatchmakingJoin = bRetryMatchmakingAfterJoinCleanup;
+    const FString ErrorMessage = PendingJoinCleanupError;
+
+    // Clear state before triggering any further operations.
+    bPendingJoinCleanup = false;
+    bRetryMatchmakingAfterJoinCleanup = false;
+    PendingJoinCleanupError.Empty();
+
+    if (!bDestroySucceeded)
+    {
+        UE_LOG(
+            LogTemp,
+            Error,
+            TEXT("SteamSessionSubsystem: Failed to clean up session after join failure.")
+        );
+
+        if (bWasMatchmakingJoin)
+        {
+            OnMatchmakingFailed.Broadcast(
+                TEXT("Matchmaking failed because the previous session could not be cleaned up.")
+            );
+        }
+        else
+        {
+            OnJoinSessionComplete.Broadcast(false);
+        }
+
+        return;
+    }
+
+    if (bWasMatchmakingJoin)
+    {
+        HandleMatchmakingJoinFailure(ErrorMessage);
+    }
+    else
+    {
+        OnJoinSessionComplete.Broadcast(false);
+    }
+}
+#pragma endregion
+
+#pragma region Steam Friends Invite
 void USteamSessionSubsystem::ReadFriendsList()
 {
     if (!FriendsInterface.IsValid())
@@ -1057,9 +1849,140 @@ void USteamSessionSubsystem::HandleSessionInviteAccepted(
     UE_LOG(LogTemp, Log,
         TEXT("SteamSessionSubsystem: Joining session from invitation."));
 
+    bJoiningMatchmaking = false;
     JoinSessionInternal(InviteResult, ControllerId);
 }
+#pragma endregion
 
+#pragma region Cancel and Return To Menu
+void USteamSessionSubsystem::CancelAndReturnToMainMenu(TSoftObjectPtr<UWorld> MainMenuWorld)
+{
+    if (bCancelingToMainMenu)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SteamSessionSubsystem: Return to menu is already in progress."));
+        return;
+    }
+
+    if (MainMenuWorld.IsNull())
+    {
+        UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: Cannot return to menu. Main menu world reference is invalid."));
+        return;
+    }
+
+    UE_LOG(LogTemp, Log, TEXT("SteamSessionSubsystem: Canceling current activity and returning to main menu."));
+
+    bCancelingToMainMenu = true;
+    PendingMainMenuWorld = MainMenuWorld;
+
+    // Stop any future reconciliation searches.
+    StopLobbyReconciliationTimer();
+
+    // Prevent existing cleanup/handoff logic from starting another operation.
+    bPendingJoinCleanup = false;
+    bRetryMatchmakingAfterJoinCleanup = false;
+    PendingJoinCleanupError.Empty();
+
+    bPendingLobbyReconciliationJoin = false;
+    PendingReconciliationTarget = FOnlineSessionSearchResult();
+
+    // If a search is active, request cancellation and wait for its completion callback.
+    if (FindSessionsCompleteDelegateHandle.IsValid())
+    {
+        bSearchingForMatchmaking = false;
+        bSearchingByRoomCode = false;
+        bSearchingForLobbyReconciliation = false;
+
+        UE_LOG(LogTemp, Log, TEXT("SteamSessionSubsystem: Canceling active session search."));
+
+        SessionInterface->CancelFindSessions();
+        return;
+    }
+
+    // An asynchronous operation is already underway. Its callback will continue cleanup.
+    if (JoinSessionCompleteDelegateHandle.IsValid() ||
+        CreateSessionCompleteDelegateHandle.IsValid() ||
+        DestroySessionCompleteDelegateHandle.IsValid())
+    {
+        return;
+    }
+
+    ContinueCancelAndReturnToMainMenu();
+}
+
+
+void USteamSessionSubsystem::ContinueCancelAndReturnToMainMenu()
+{
+    if (!bCancelingToMainMenu)
+    {
+        return;
+    }
+
+    // Wait for any outstanding asynchronous operation.
+    if (FindSessionsCompleteDelegateHandle.IsValid() ||
+        JoinSessionCompleteDelegateHandle.IsValid() ||
+        CreateSessionCompleteDelegateHandle.IsValid() ||
+        DestroySessionCompleteDelegateHandle.IsValid())
+    {
+        return;
+    }
+
+    if (SessionInterface.IsValid() && SessionInterface->GetNamedSession(FName(TEXT("GameSession"))))
+    {
+        UE_LOG(LogTemp, Log, TEXT("SteamSessionSubsystem: Destroying active session before returning to menu."));
+
+        DestroySession();
+
+        // If destruction started successfully, HandleDestroySessionComplete
+        // will finish the return-to-menu operation.
+        if (DestroySessionCompleteDelegateHandle.IsValid())
+        {
+            return;
+        }
+
+        // DestroySession may fail synchronously, in which case no callback follows.
+        UE_LOG(LogTemp, Warning, TEXT("SteamSessionSubsystem: Session destruction did not start. Returning to menu anyway."));
+
+        FinishCancelAndReturnToMainMenu();
+        return;
+    }
+
+    FinishCancelAndReturnToMainMenu();
+}
+
+
+void USteamSessionSubsystem::FinishCancelAndReturnToMainMenu()
+{
+    if (!bCancelingToMainMenu)
+    {
+        return;
+    }
+
+    const FString MainMenuPackageName = PendingMainMenuWorld.ToSoftObjectPath().GetLongPackageName();
+
+    if (MainMenuPackageName.IsEmpty())
+    {
+        UE_LOG(LogTemp, Error, TEXT("SteamSessionSubsystem: Cannot return to menu. Main menu map reference could not be resolved."));
+
+        bCancelingToMainMenu = false;
+        PendingMainMenuWorld.Reset();
+        return;
+    }
+
+    UE_LOG(LogTemp, Log, TEXT("SteamSessionSubsystem: Opening main menu map: %s"), *MainMenuPackageName);
+
+    // Clear cancellation state before opening the map.
+    bCancelingToMainMenu = false;
+    PendingMainMenuWorld.Reset();
+
+    UGameplayStatics::OpenLevel(
+        GetWorld(),
+        FName(*MainMenuPackageName),
+        true
+    );
+}
+#pragma endregion
+
+#pragma region Utility
 FString USteamSessionSubsystem::GetGameVersion() const
 {
     FString Version;
@@ -1090,3 +2013,28 @@ FString USteamSessionSubsystem::GetHostedRoomCode() const
 {
     return HostedRoomCode;
 }
+
+bool USteamSessionSubsystem::IsCurrentSessionMatchmaking() const
+{
+    if (!SessionInterface.IsValid())
+    {
+        return false;
+    }
+
+    const FNamedOnlineSession* NamedSession = SessionInterface->GetNamedSession(FName(TEXT("GameSession")));
+
+    if (!NamedSession)
+    {
+        return false;
+    }
+
+    FString SessionType;
+
+    if (!NamedSession->SessionSettings.Get(FName(TEXT("SESSION_TYPE")), SessionType))
+    {
+        return false;
+    }
+
+    return SessionType == TEXT("Matchmaking");
+}
+#pragma endregion

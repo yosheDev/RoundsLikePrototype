@@ -43,6 +43,9 @@ public:
 
 public:
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Match")
+	void ResetRoundWinsDisplay();
+
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Match")
 	void UpdateMatchStateDisplay(FGamePlayerData PlayerOneData, FGamePlayerData PlayerTwoData, uint8 CurrentLoserID, bool IsFullPoint = false);
 
 	UFUNCTION(BlueprintCallable, Category = "Match")
