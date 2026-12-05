@@ -10,6 +10,9 @@
 class UTextBlock;
 class UProgressBar;
 class UAmmoRadialSlider;
+class USenseIconWidget;
+
+class AFPSPlayerState;
 
 UCLASS()
 class ROUNDSLIKEPROTOTYPE_API UPlayerHUD : public UUserWidget
@@ -36,6 +39,7 @@ public:
 protected:
 
 	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
 
 	// IMPORTANT: "meta = (BindWidget)" is what allows the c++ to connect to actual widget in designer. MUST match name.
 
@@ -47,4 +51,13 @@ protected:
 
 	UPROPERTY(meta = (BindWidget))
 	UAmmoRadialSlider* AmmoRadialSlider;
+
+	UPROPERTY(meta = (BindWidget))
+	USenseIconWidget* SenseIconWidget;
+
+	UFUNCTION()
+	void HandleSenseStateChanged(bool bIsActive, float CooldownAlpha);
+
+	UPROPERTY()
+	TObjectPtr<AFPSPlayerState> CachedPlayerState;
 };

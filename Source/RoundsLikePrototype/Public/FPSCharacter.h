@@ -23,6 +23,8 @@ class UVitalityAttributeSet;
 class UMovementAttributeSet;
 class UGunplayAttributeSet;
 class UWidgetComponent;
+class UMaterialInterface;
+class UMaterialInstanceDynamic;
 
 /*
  *  Player character class. Inputs from controller are routed to here and handled.
@@ -91,6 +93,7 @@ private:
 	// SpecHandles for caching commonly used abilities to avoid constant lookup. Makes activating them O(1)
 	FGameplayAbilitySpecHandle JumpAbilityHandle;
 	FGameplayAbilitySpecHandle PrimaryFireAbilityHandle;
+	FGameplayAbilitySpecHandle SenseAbilityHandle;
 
 #pragma region Bullet Jump
 private:
@@ -119,6 +122,24 @@ public:
 	void PlaySlideFX();
 #pragma endregion
 
+#pragma region Sense
+public:
+	UFUNCTION(BlueprintCallable)
+	void TryActivateSense();
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Camera|Sense")
+	TObjectPtr<UMaterialInterface> SensePPM;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> DynamicSensePPM;
+
+	void InitializeSensePostProcess();
+
+	void UpdateSensePostProcessWeight(float NewWeight);
+
+	UFUNCTION(BlueprintCallable)
+	void SetSenseHighlightEnabled(bool bEnabled);
+#pragma endregion
 #pragma endregion
 
 #pragma region Weapons

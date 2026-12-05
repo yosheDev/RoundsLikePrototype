@@ -46,6 +46,9 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Input")
 	UInputAction* ShiftAction;
+
+	UPROPERTY(EditAnywhere, Category = "Input")
+	UInputAction* SenseAction;
 	#pragma endregion
 
 	/** Set up input action bindings */
@@ -118,6 +121,8 @@ protected:
 
 	virtual void ShiftInputStarted(const FInputActionValue& Value);
 	virtual void ShiftInputCompleted(const FInputActionValue& Value);
+
+	virtual void SenseInputStarted(const FInputActionValue& Value);
 	#pragma endregion
 
 	/** Gameplay Initialization */

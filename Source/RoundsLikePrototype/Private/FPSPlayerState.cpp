@@ -11,6 +11,7 @@
 #include "Subsystems/MatchInstanceSubsystem.h"
 #include "Abilities/AbilityDefinition.h"
 #include "Abilities/AbilityDefinitionHelper.h"
+#include "TimerManager.h"
 #include "GameplayEffectComponents/TargetTagsGameplayEffectComponent.h"
 
 AFPSPlayerState::AFPSPlayerState()
@@ -413,6 +414,19 @@ void AFPSPlayerState::ApplyAbilityDefinition(UAbilityDefinition* Definition)
 void AFPSPlayerState::BeginPlay()
 {
 	Super::BeginPlay();
+
+	if (!FPSAbilitySystemComponent)
+	{
+		return;
+	}
+
+	const FGameplayTag SenseCooldownTag = FGameplayTag::RequestGameplayTag(TEXT("GameplayAbility.Utility.Sense.Cooldown"));
+
+	SenseCooldownTagChangedHandle =
+		FPSAbilitySystemComponent->RegisterGameplayTagEvent(SenseCooldownTag, EGameplayTagEventType::NewOrRemoved).AddUObject(
+			this,
+			&AFPSPlayerState::HandleSenseCooldownTagChanged
+		);
 }
 
 void AFPSPlayerState::PostInitializeComponents()
@@ -436,6 +450,15 @@ void AFPSPlayerState::PostInitializeComponents()
 
 void AFPSPlayerState::EndPlay(EEndPlayReason::Type EndPlayReason)
 {
+	GetWorldTimerManager().ClearTimer(SenseCooldownTimerHandle);
+
+	if (FPSAbilitySystemComponent && SenseCooldownTagChangedHandle.IsValid())
+	{
+		const FGameplayTag SenseCooldownTag = FGameplayTag::RequestGameplayTag(TEXT("GameplayAbility.Utility.Sense.Cooldown"));
+
+		FPSAbilitySystemComponent->RegisterGameplayTagEvent(SenseCooldownTag, EGameplayTagEventType::NewOrRemoved).Remove(SenseCooldownTagChangedHandle);
+	}
+
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -508,5 +531,109 @@ void AFPSPlayerState::Client_AllocationSucceeded_Implementation(int32 WidgetID)
 void AFPSPlayerState::Client_AllocationFailed_Implementation(int32 WidgetID)
 {
 	//OnAllocationSucceeded.Broadcast(WidgetID);
+}
+#pragma endregion
+
+#pragma region Sensing
+void AFPSPlayerState::SetSenseActive(bool bActive)
+{
+	if (bSenseActive == bActive)
+	{
+		return;
+	}
+
+	bSenseActive = bActive;
+
+	OnSenseStateChanged.Broadcast(
+		bSenseActive,
+		SenseCooldownAlpha
+	);
+}
+
+void AFPSPlayerState::SetSenseCooldownAlpha(float NewAlpha)
+{
+	NewAlpha = FMath::Clamp(NewAlpha, 0.0f, 1.0f);
+
+	if (FMath::IsNearlyEqual(SenseCooldownAlpha, NewAlpha, 0.001f))
+	{
+		return;
+	}
+
+	SenseCooldownAlpha = NewAlpha;
+
+	OnSenseStateChanged.Broadcast(bSenseActive, SenseCooldownAlpha);
+}
+
+void AFPSPlayerState::HandleSenseCooldownTagChanged(const FGameplayTag Tag, int32 NewCount)
+{
+	if (NewCount > 0)
+	{
+		// Immediately update when cooldown begins.
+		UpdateSenseCooldownAlpha();
+
+		if (!GetWorldTimerManager().IsTimerActive(SenseCooldownTimerHandle))
+		{
+			GetWorldTimerManager().SetTimer(
+				SenseCooldownTimerHandle,
+				this,
+				&AFPSPlayerState::UpdateSenseCooldownAlpha,
+				0.05f,
+				true
+			);
+		}
+	}
+	else
+	{
+		// Cooldown has expired.
+		GetWorldTimerManager().ClearTimer(SenseCooldownTimerHandle);
+
+		SetSenseCooldownAlpha(0.0f);
+	}
+}
+
+void AFPSPlayerState::UpdateSenseCooldownAlpha()
+{
+	if (!FPSAbilitySystemComponent)
+	{
+		return;
+	}
+
+	FGameplayTagContainer CooldownTags;
+
+	CooldownTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("GameplayAbility.Utility.Sense.Cooldown")));
+
+	const FGameplayEffectQuery Query = FGameplayEffectQuery::MakeQuery_MatchAnyOwningTags(CooldownTags);
+
+	const TArray<TPair<float, float>> ActiveCooldowns = FPSAbilitySystemComponent->GetActiveEffectsTimeRemainingAndDuration(Query);
+
+	if (ActiveCooldowns.IsEmpty())
+	{
+		GetWorldTimerManager().ClearTimer(SenseCooldownTimerHandle);
+		SetSenseCooldownAlpha(0.0f);
+		return;
+	}
+
+	float NewAlpha = 0.0f;
+
+	for (const TPair<float, float>& Cooldown : ActiveCooldowns)
+	{
+		const float Remaining = Cooldown.Key;
+		const float Duration = Cooldown.Value;
+
+		if (Duration <= 0.0f)
+		{
+			continue;
+		}
+
+		const float Alpha = FMath::Clamp(
+			Remaining / Duration,
+			0.0f,
+			1.0f
+		);
+
+		NewAlpha = FMath::Max(NewAlpha, Alpha);
+	}
+
+	SetSenseCooldownAlpha(NewAlpha);
 }
 #pragma endregion

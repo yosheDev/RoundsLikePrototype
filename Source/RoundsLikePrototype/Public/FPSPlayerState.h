@@ -12,9 +12,15 @@
 #include "Abilities/AbilityDefinition.h"
 #include "Engine/DataTable.h"
 #include "Net/UnrealNetwork.h"
+#include "TimerManager.h"
 #include "FPSPlayerState.generated.h"
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnAllocationSucceeded, int32);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+	FOnSenseStateChanged,
+	bool, bIsActive,
+	float, CooldownAlpha
+);
 
 UCLASS()
 class ROUNDSLIKEPROTOTYPE_API AFPSPlayerState : public APlayerState
@@ -116,4 +122,33 @@ protected:
 	/** Gameplay cleanup */
 	virtual void EndPlay(EEndPlayReason::Type EndPlayReason);
 
+#pragma region Sensing
+public:
+	UPROPERTY(BlueprintAssignable, Category = "Abilities|Sense")
+	FOnSenseStateChanged OnSenseStateChanged;
+
+	void SetSenseActive(bool bActive);
+
+	UFUNCTION(BlueprintPure, Category = "Abilities|Sense")
+	bool IsSenseActive() const { return bSenseActive; }
+
+	UFUNCTION(BlueprintPure, Category = "Abilities|Sense")
+	float GetSenseCooldownAlpha() const { return SenseCooldownAlpha; }
+
+private:
+
+	void HandleSenseCooldownTagChanged(const FGameplayTag Tag, int32 NewCount);
+
+	void UpdateSenseCooldownAlpha();
+
+	void SetSenseCooldownAlpha(float NewAlpha);
+
+	FTimerHandle SenseCooldownTimerHandle;
+
+	FDelegateHandle SenseCooldownTagChangedHandle;
+
+	bool bSenseActive = false;
+
+	float SenseCooldownAlpha = 0.0f;
+#pragma endregion
 };

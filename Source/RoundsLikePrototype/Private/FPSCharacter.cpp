@@ -79,7 +79,10 @@ void AFPSCharacter::BeginPlay()
 	Super::BeginPlay();
 
 	DynamicRadialBlurPPM = UMaterialInstanceDynamic::Create(RadialBlurPPM, this);
+
 	UpdateBlurPostProcessWeight(0.0f);
+
+	InitializeSensePostProcess();
 
 	// Only the owning client needs the spring arm rotational lag.
 	if (!IsLocallyControlled())
@@ -606,43 +609,8 @@ void AFPSCharacter::TryCacheAbilitySpecHandle(const FGameplayAbilitySpec& Spec)
 		FString AbilityClassName = Spec.Ability->GetClass()->GetName();
 
 		JumpAbilityHandle = Spec.Handle;
-
-		#pragma region Get Network Role String
-		ENetRole LocalRole = GetLocalRole();
-		FString RoleString = TEXT("Unknown");
-
-		switch (LocalRole)
-		{
-		case ROLE_Authority:
-			RoleString = (GetWorld()->IsNetMode(NM_Client)) ? TEXT("Server (Autonomous)") : TEXT("Server (Authority)");
-			break;
-		case ROLE_AutonomousProxy:
-			RoleString = TEXT("Client (Autonomous Proxy)");
-			break;
-		case ROLE_SimulatedProxy:
-			RoleString = TEXT("Client (Simulated Proxy)");
-			break;
-		case ROLE_None:
-			RoleString = TEXT("None");
-			break;
-		}
-		#pragma endregion
-		//GEngine->AddOnScreenDebugMessage(-1, 20.0f, FColor::Orange, FString::Printf(TEXT("%s Cached Ability Handle for: %s"), *RoleString, *Spec.Ability->GetName()));
-		//GEngine->AddOnScreenDebugMessage(-1, 20.0f, FColor::Orange, FString::Printf(TEXT("%s Is JumpAbilityHandle valid after?: %s"), *RoleString, JumpAbilityHandle.IsValid() ? TEXT("true") : TEXT("false")));
 		
 		const FGameplayAbilitySpec* CachedSpec = FPSAbilitySystemComponent->FindAbilitySpecFromHandle(JumpAbilityHandle);
-
-		/*GEngine->AddOnScreenDebugMessage(
-			-1,
-			10.f,
-			FColor::Red,
-			FString::Printf(
-				TEXT("Cached: %s | Found: %s"),
-				*Spec.Ability->GetName(),
-				CachedSpec ? *CachedSpec->Ability->GetName() : TEXT("NULL")
-			)
-		);*/
-
 	}
 	else if (Spec.Ability && Spec.Ability->AbilityTags.HasTag(FGameplayTag::RequestGameplayTag(TEXT("GameplayAbility.Weapon.PrimaryFire"))))
 	{
@@ -652,32 +620,17 @@ void AFPSCharacter::TryCacheAbilitySpecHandle(const FGameplayAbilitySpec& Spec)
 
 		PrimaryFireAbilityHandle = Spec.Handle;
 
-		#pragma region Get Network Role String
-		ENetRole LocalRole = GetLocalRole();
-		FString RoleString = TEXT("Unknown");
-
-		switch (LocalRole)
-		{
-		case ROLE_Authority:
-			RoleString = (GetWorld()->IsNetMode(NM_Client)) ? TEXT("Server (Autonomous)") : TEXT("Server (Authority)");
-			break;
-		case ROLE_AutonomousProxy:
-			RoleString = TEXT("Client (Autonomous Proxy)");
-			break;
-		case ROLE_SimulatedProxy:
-			RoleString = TEXT("Client (Simulated Proxy)");
-			break;
-		case ROLE_None:
-			RoleString = TEXT("None");
-			break;
-		}
-		#pragma endregion
-		//GEngine->AddOnScreenDebugMessage(-1, 20.0f, FColor::Orange, FString::Printf(TEXT("%s Cached PrimaryFire Ability Handle for: %s"), *RoleString, *Spec.Ability->GetName()));
-		//GEngine->AddOnScreenDebugMessage(-1, 20.0f, FColor::Orange, FString::Printf(TEXT("%s Is PrimaryFire Ability Handle valid after?: %s"), *RoleString, PrimaryFireAbilityHandle.IsValid() ? TEXT("true") : TEXT("false")));
-
 		const FGameplayAbilitySpec* CachedSpec = FPSAbilitySystemComponent->FindAbilitySpecFromHandle(PrimaryFireAbilityHandle);
+	}
+	else if (Spec.Ability && Spec.Ability->AbilityTags.HasTag(FGameplayTag::RequestGameplayTag(TEXT("GameplayAbility.Utility.Sense"))))
+	{
 
-		//GEngine->AddOnScreenDebugMessage(-1, 10.f, FColor::Red, FString::Printf(TEXT("Cached: %s | Found: %s"), *Spec.Ability->GetName(), CachedSpec ? *CachedSpec->Ability->GetName() : TEXT("NULL")));
+		FString AbilityName = Spec.Ability->GetName();
+		FString AbilityClassName = Spec.Ability->GetClass()->GetName();
+
+		SenseAbilityHandle = Spec.Handle;
+
+		const FGameplayAbilitySpec* CachedSpec = FPSAbilitySystemComponent->FindAbilitySpecFromHandle(SenseAbilityHandle);
 	}
 }
 #pragma endregion
@@ -733,6 +686,56 @@ void AFPSCharacter::PlaySlideFX_Implementation()
 
 #pragma endregion
 
+#pragma region Sense
+void AFPSCharacter::InitializeSensePostProcess()
+{
+	if (!SensePPM || !FirstPersonCamera)
+	{
+		return;
+	}
+
+	DynamicSensePPM = UMaterialInstanceDynamic::Create(SensePPM, this);
+
+	if (DynamicSensePPM)
+	{
+		DynamicSensePPM->SetScalarParameterValue(TEXT("SillouetteAlpha"), 0.0f);
+		FirstPersonCamera->AddOrUpdateBlendable(DynamicSensePPM, 1.0f);
+	}
+}
+
+void AFPSCharacter::UpdateSensePostProcessWeight(float NewWeight)
+{
+	if (!DynamicSensePPM)
+	{
+		return;
+	}
+
+	DynamicSensePPM->SetScalarParameterValue(TEXT("SillouetteAlpha"), FMath::Clamp(NewWeight, 0.0f, 1.0f));
+}
+
+void AFPSCharacter::TryActivateSense()
+{
+	UE_LOG(LogTemp, Log, TEXT("Character TryActivateSense()"));
+	bool bActivated = FPSAbilitySystemComponent->TryActivateAbility(SenseAbilityHandle);
+}
+
+void AFPSCharacter::SetSenseHighlightEnabled(bool bEnabled)
+{
+	constexpr int32 SenseStencilValue = 1;
+
+	if (USkeletalMeshComponent* CharacterMesh = GetMesh())
+	{
+		CharacterMesh->SetRenderCustomDepth(bEnabled);
+		CharacterMesh->SetCustomDepthStencilValue(bEnabled ? SenseStencilValue : 0);
+	}
+
+	if (CurrentWeapon && CurrentWeapon->Mesh)
+	{
+		CurrentWeapon->Mesh->SetRenderCustomDepth(bEnabled);
+		CurrentWeapon->Mesh->SetCustomDepthStencilValue(bEnabled ? SenseStencilValue : 0);
+	}
+}
+#pragma endregion
 #pragma endregion
 
 #pragma region Camera
@@ -746,16 +749,10 @@ void AFPSCharacter::UpdateBlurPostProcessWeight(float NewWeight)
 	// Clamp weight between 0.0 (inactive) and 1.0 (fully active)
 	float ClampedWeight = FMath::Clamp(NewWeight, 0.0f, 1.0f);
 
-	// 1. Create the Weighted Blendable object
-	FWeightedBlendable WeightedBlendable;
-	WeightedBlendable.Weight = ClampedWeight;
-	WeightedBlendable.Object = DynamicRadialBlurPPM;
-
-	// Clear any old blendables to prevent stacking the same material infinitely
-	FirstPersonCamera->PostProcessSettings.WeightedBlendables.Array.Empty();
-
-	// Push the weighted material into the settings array
-	FirstPersonCamera->PostProcessSettings.WeightedBlendables.Array.Add(WeightedBlendable);
+	FirstPersonCamera->AddOrUpdateBlendable(
+		DynamicRadialBlurPPM,
+		ClampedWeight
+	);
 }
 #pragma endregion
 

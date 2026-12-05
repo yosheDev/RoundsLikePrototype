@@ -145,6 +145,7 @@ void AFPSPlayerController::SetupInputComponent()
 		Input->BindAction(PrimaryFireAction, ETriggerEvent::Completed, this, &AFPSPlayerController::PrimaryFireInputCompleted);
 		Input->BindAction(ShiftAction, ETriggerEvent::Started, this, &AFPSPlayerController::ShiftInputStarted);
 		Input->BindAction(ShiftAction, ETriggerEvent::Completed, this, &AFPSPlayerController::ShiftInputCompleted);
+		Input->BindAction(SenseAction, ETriggerEvent::Started, this, &AFPSPlayerController::SenseInputStarted);
 	}
 }
 
@@ -219,6 +220,14 @@ void AFPSPlayerController::ShiftInputCompleted(const FInputActionValue& Value)
 	if (IsValid(PlayerCharacter))
 	{
 		PlayerCharacter->ShiftInputCompleted();
+	}
+}
+
+void AFPSPlayerController::SenseInputStarted(const FInputActionValue& Value)
+{
+	if (IsValid(PlayerCharacter))
+	{
+		PlayerCharacter->TryActivateSense();
 	}
 }
 #pragma endregion

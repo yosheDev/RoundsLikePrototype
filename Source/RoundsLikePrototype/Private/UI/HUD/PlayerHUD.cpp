@@ -3,9 +3,11 @@
 
 #include "UI/HUD/PlayerHUD.h"
 #include "UI/HUD/AmmoRadialSlider.h"
+#include "UI/HUD/SenseIconWidget.h"
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
 #include "Math/Color.h"
+#include "FPSPlayerState.h"
 
 void UPlayerHUD::NativeConstruct()
 {
@@ -13,6 +15,33 @@ void UPlayerHUD::NativeConstruct()
 
     // Set default health values.
     UpdateHealthBar(100.0f, 100.0f);
+
+    APlayerController* PlayerController = GetOwningPlayer();
+
+    if (!PlayerController) { return; }
+
+    CachedPlayerState = PlayerController->GetPlayerState<AFPSPlayerState>();
+
+    if (!CachedPlayerState || !SenseIconWidget) { return; }
+
+    CachedPlayerState->OnSenseStateChanged.AddDynamic(this, &UPlayerHUD::HandleSenseStateChanged);
+    SenseIconWidget->SetSenseActive(CachedPlayerState->IsSenseActive());
+    SenseIconWidget->SetCooldownAlpha(CachedPlayerState->GetSenseCooldownAlpha());
+}
+
+void UPlayerHUD::NativeDestruct()
+{
+    if (CachedPlayerState)
+    {
+        CachedPlayerState->OnSenseStateChanged.RemoveDynamic(
+            this,
+            &UPlayerHUD::HandleSenseStateChanged
+        );
+
+        CachedPlayerState = nullptr;
+    }
+
+    Super::NativeDestruct();
 }
 
 void UPlayerHUD::UpdateHealthBar(float CurrentHealth, float MaxHealth)
@@ -66,4 +95,12 @@ void UPlayerHUD::UpdateHealthBar(float CurrentHealth, float MaxHealth)
 void UPlayerHUD::UpdateAmmoSlider(int32 CurrentAmmo, int32 MaxAmmo, float AmmoRegenRemainingTime, float AmmoRegenDuration)
 {
     AmmoRadialSlider->UpdateAmmoSlider(CurrentAmmo, MaxAmmo, AmmoRegenRemainingTime, AmmoRegenDuration);
+}
+
+void UPlayerHUD::HandleSenseStateChanged(bool bIsActive, float CooldownAlpha)
+{
+    if (!SenseIconWidget) { return; }
+
+    SenseIconWidget->SetSenseActive(bIsActive);
+    SenseIconWidget->SetCooldownAlpha(CooldownAlpha);
 }
