@@ -13,6 +13,7 @@
 #include "Weapons/IWeaponHolder.h"
 #include "Abilities/AbilityDefinition.h"
 #include "Abilities/Weapons/GA_PrimaryFire.h"
+#include "Abilities/Movement/OmniSlideAbility.h"
 #pragma endregion
 
 #pragma region Unreal Includes
@@ -35,9 +36,10 @@
 #include "Components/PawnNoiseEmitterComponent.h"
 #include "Components/WidgetComponent.h"
 #include "Components/SceneComponent.h"
+#include "PhysicsEngine/PhysicalAnimationComponent.h"
 #pragma endregion
 #pragma endregion
-#include "Abilities/Movement/OmniSlideAbility.h"
+
 // Constructor
 AFPSCharacter::AFPSCharacter(
 	const FObjectInitializer& ObjectInitializer)
@@ -67,6 +69,8 @@ AFPSCharacter::AFPSCharacter(
 
 	// Create Noise Emitter
 	PawnNoiseEmitter = CreateDefaultSubobject<UPawnNoiseEmitterComponent>(TEXT("PawnNoiseEmitter"));
+
+	PhysicalAnimationComponent = CreateDefaultSubobject<UPhysicalAnimationComponent>(TEXT("PhysicalAnimationComponent"));
 	#pragma endregion
 
 	bReplicates = true;
@@ -77,6 +81,70 @@ AFPSCharacter::AFPSCharacter(
 void AFPSCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	#pragma region Initialize Physical Animation Component
+	PhysicalAnimationComponent->SetSkeletalMeshComponent(GetMesh());
+
+	#pragma region Upper Body
+	const FName UpperBodyStartBone = TEXT("Spine_01");
+	const FName UpperBodyProfile = TEXT("UpperBody");
+
+	// Apply the profile to Spine_01 and its descendants.
+	PhysicalAnimationComponent->ApplyPhysicalAnimationProfileBelow(
+		UpperBodyStartBone,
+		UpperBodyProfile,
+		true,
+		false
+	);
+
+	// Enable physics simulation for those bodies.
+	GetMesh()->SetAllBodiesBelowSimulatePhysics(
+		UpperBodyStartBone,
+		true,
+		true
+	);
+	#pragma endregion
+
+	if (bSimulateLowerBody)
+	{
+		#pragma region Lower Body
+		const FName LowerBodyProfile = TEXT("LowerBody");
+
+		const FName LeftLegStartBone = TEXT("L_Leg_01");
+		const FName RightLegStartBone = TEXT("R_Leg_01");
+
+		// Apply physical animation to the left leg.
+		PhysicalAnimationComponent->ApplyPhysicalAnimationProfileBelow(
+			LeftLegStartBone,
+			LowerBodyProfile,
+			true,
+			false
+		);
+
+		// Apply physical animation to the right leg.
+		PhysicalAnimationComponent->ApplyPhysicalAnimationProfileBelow(
+			RightLegStartBone,
+			LowerBodyProfile,
+			true,
+			false
+		);
+
+		// Enable simulation on both leg chains.
+		GetMesh()->SetAllBodiesBelowSimulatePhysics(
+			LeftLegStartBone,
+			true,
+			true
+		);
+
+		GetMesh()->SetAllBodiesBelowSimulatePhysics(
+			RightLegStartBone,
+			true,
+			true
+		);
+		#pragma endregion
+	}
+	
+	#pragma endregion
 
 	DynamicRadialBlurPPM = UMaterialInstanceDynamic::Create(RadialBlurPPM, this);
 

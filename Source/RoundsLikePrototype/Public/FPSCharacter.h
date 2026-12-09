@@ -25,6 +25,7 @@ class UGunplayAttributeSet;
 class UWidgetComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
+class UPhysicalAnimationComponent;
 
 /*
  *  Player character class. Inputs from controller are routed to here and handled.
@@ -42,6 +43,9 @@ public:
 	/** AI Noise emitter component */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<class UPawnNoiseEmitterComponent> PawnNoiseEmitter;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Character|Physical Animation", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UPhysicalAnimationComponent> PhysicalAnimationComponent;
 
 protected:
 
@@ -266,6 +270,13 @@ public:
 	void OnRep_CanControl();
 
 	void SetCanControl(bool bNewCanControl);
+#pragma endregion
+
+#pragma region Visual
+public:
+	// If true, simulates the lower body too.
+	UPROPERTY(EditAnywhere)
+	bool bSimulateLowerBody = false;
 #pragma endregion
 
 public:
