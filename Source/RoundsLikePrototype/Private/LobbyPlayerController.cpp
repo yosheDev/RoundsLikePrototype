@@ -3,6 +3,7 @@
 
 #include "LobbyPlayerController.h"
 #include "UI/Menus/LobbyMainWidget.h"
+#include "FPSPlayerState.h"
 #include "LobbyGameMode.h"
 #include "Engine/World.h"
 #include "Subsystems/MatchInstanceSubsystem.h"
@@ -23,6 +24,9 @@ void ALobbyPlayerController::BeginPlay()
     {
         return;
     }
+
+    // Set reference to this players Steam nickname. Eventually this sets the replicated value in PlayerState.
+    Server_SetPlayerDisplayName(SteamSubsystem->GetLocalPlayerNickname());
 
     if (SteamSubsystem->IsCurrentSessionMatchmaking())
     {
@@ -45,6 +49,18 @@ void ALobbyPlayerController::BeginPlay()
     
 
     
+}
+
+void ALobbyPlayerController::Server_SetPlayerDisplayName_Implementation(const FString& DisplayName)
+{
+    AFPSPlayerState* FPSPlayerState = GetPlayerState<AFPSPlayerState>();
+
+    if (!IsValid(FPSPlayerState))
+    {
+        return;
+    }
+
+    FPSPlayerState->SetPlayerDisplayName(DisplayName);
 }
 
 void ALobbyPlayerController::ServerRequestStartMatch_Implementation()

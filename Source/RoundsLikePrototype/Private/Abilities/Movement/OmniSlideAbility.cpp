@@ -4,6 +4,7 @@
 #include "Abilities/Movement/OmniSlideAbility.h"
 #include "FPSCharacter.h"
 #include "Components/FPSCharacterMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
 
 UOmniSlideAbility::UOmniSlideAbility()
 {
@@ -71,4 +72,12 @@ void UOmniSlideAbility::ExecuteOmniSlide_Implementation()
     }
     
     Character->RequestSlide();
+
+    if (SlideSound)
+    {
+        UGameplayStatics::SpawnSoundAttached(
+            SlideSound,
+            Character->GetRootComponent()
+        );
+    }
 }

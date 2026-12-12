@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Abilities/GameplayAbility.h"
+#include "Sound/SoundBase.h"
 #include "OmniSlideAbility.generated.h"
 
 /**
@@ -17,6 +18,9 @@ class ROUNDSLIKEPROTOTYPE_API UOmniSlideAbility : public UGameplayAbility
 public:
 
     UOmniSlideAbility();
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Omni Slide|Audio")
+    TObjectPtr<USoundBase> SlideSound;
 
 protected:
 

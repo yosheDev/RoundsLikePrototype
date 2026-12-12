@@ -20,6 +20,9 @@ public:
 
 	virtual void BeginPlay() override;
 
+	UFUNCTION(Server, Reliable)
+	void Server_SetPlayerDisplayName(const FString& DisplayName);
+
 	// Screen-loading animation finished.
 	UFUNCTION(BlueprintCallable, Server, Reliable)
 	void Server_NotifyLoadingAnimationFinished(EMatchLoadingScreenPhase FinishedPhase);

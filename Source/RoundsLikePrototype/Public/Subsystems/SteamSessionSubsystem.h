@@ -359,4 +359,7 @@ public:
 
     UFUNCTION(BlueprintCallable, BlueprintPure)
     bool IsCurrentSessionMatchmaking() const;
+
+    UFUNCTION(BlueprintCallable, BlueprintPure)
+    FString GetLocalPlayerNickname() const;
 };

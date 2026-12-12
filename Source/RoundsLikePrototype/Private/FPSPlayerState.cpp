@@ -12,6 +12,7 @@
 #include "Abilities/AbilityDefinition.h"
 #include "Abilities/AbilityDefinitionHelper.h"
 #include "TimerManager.h"
+#include "Net/UnrealNetwork.h"
 #include "GameplayEffectComponents/TargetTagsGameplayEffectComponent.h"
 
 AFPSPlayerState::AFPSPlayerState()
@@ -47,6 +48,12 @@ void AFPSPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(AFPSPlayerState, AccruedAbilities);
+	DOREPLIFETIME(AFPSPlayerState, PlayerDisplayName);
+}
+
+void AFPSPlayerState::SetPlayerDisplayName(const FString& NewName)
+{
+	PlayerDisplayName = NewName;
 }
 
 void AFPSPlayerState::CopyProperties(APlayerState* PlayerState)

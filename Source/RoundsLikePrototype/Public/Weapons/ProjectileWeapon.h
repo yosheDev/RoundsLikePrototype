@@ -11,6 +11,7 @@
 #include "GameplayAbilitySpecHandle.h"
 #include "Abilities/GameplayAbilityTypes.h"
 #include "Camera/CameraShakeBase.h"
+#include "Sound/SoundBase.h"
 #include "ProjectileWeapon.generated.h"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnPrimaryFireDelegate);
@@ -33,6 +34,10 @@ public:
 	// Camera shake class to use for projectile fire.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	TSubclassOf<UCameraShakeBase> CameraShakeClass;
+
+	// Eventually I want this hooked up to a meta sound and base effect also varies based on projectile type.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Omni Slide|Audio")
+	TObjectPtr<USoundBase> ShootSound;
 
 protected:
 	

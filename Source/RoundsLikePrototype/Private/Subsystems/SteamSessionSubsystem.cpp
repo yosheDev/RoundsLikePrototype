@@ -1997,6 +1997,16 @@ FString USteamSessionSubsystem::GetGameVersion() const
     return Version;
 }
 
+FString USteamSessionSubsystem::GetLocalPlayerNickname() const
+{
+    if (!IdentityInterface.IsValid())
+    {
+        return FString();
+    }
+
+    return IdentityInterface->GetPlayerNickname(0);
+}
+
 bool USteamSessionSubsystem::IsSessionVersionCompatible(const FOnlineSessionSearchResult& SearchResult) const
 {
     FString SessionVersion;

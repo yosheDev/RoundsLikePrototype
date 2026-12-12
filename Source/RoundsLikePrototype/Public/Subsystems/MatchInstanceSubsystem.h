@@ -71,6 +71,12 @@ struct FMatchData
 	UPROPERTY(BlueprintReadOnly)
 	int32 PlayerTwoId = INDEX_NONE;
 
+	UPROPERTY(BlueprintReadOnly)
+	FString PlayerOneName = TEXT("Unknown Player");
+
+	UPROPERTY(BlueprintReadOnly)
+	FString PlayerTwoName = TEXT("Unknown Player");
+
 	// Number of rounds player one has won.
 	UPROPERTY(BlueprintReadOnly)
 	uint8 PlayerOneWins = 0;

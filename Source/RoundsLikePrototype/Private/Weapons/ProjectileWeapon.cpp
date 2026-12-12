@@ -14,6 +14,7 @@
 #include "GameplayTagContainer.h"
 #include "GameFramework/Character.h"
 #include "Camera/CameraShakeBase.h"
+#include "Kismet/GameplayStatics.h"
 #include "Components/FPSAbilitySystemComponent.h"
 
 AProjectileWeapon::AProjectileWeapon()
@@ -276,6 +277,15 @@ void AProjectileWeapon::SpawnProjectile(
 
 	// Camera Shake
 	PlayPrimaryFireCameraShake(1.0f);
+
+	// SFX
+	if (ShootSound)
+	{
+		UGameplayStatics::SpawnSoundAttached(
+			ShootSound,
+			GetRootComponent()
+		);
+	}
 }
 
 void AProjectileWeapon::PlayPrimaryFireCameraShake(float ShakeScale)

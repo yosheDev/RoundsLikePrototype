@@ -145,7 +145,7 @@ void AFPSLobbyGameMode::RegisterPlayer(AFPSPlayerState* PlayerState)
     {
         MatchData.PlayerOneId = PlayerId;
         MatchData.PlayerOne = PlayerState;
-
+        MatchData.PlayerOneName = PlayerState->PlayerDisplayName;
         FPSGameState->PlayerOne = PlayerState;
 
         UE_LOG(LogTemp, Log, TEXT("LobbyLog: Registered Player One. ID=%d"), PlayerId);
@@ -154,7 +154,7 @@ void AFPSLobbyGameMode::RegisterPlayer(AFPSPlayerState* PlayerState)
     {
         MatchData.PlayerTwoId = PlayerId;
         MatchData.PlayerTwo = PlayerState;
-
+        MatchData.PlayerTwoName = PlayerState->PlayerDisplayName;
         FPSGameState->PlayerTwo = PlayerState;
 
         UE_LOG(LogTemp, Log, TEXT("LobbyLog: Registered Player Two. ID=%d"), PlayerId);
