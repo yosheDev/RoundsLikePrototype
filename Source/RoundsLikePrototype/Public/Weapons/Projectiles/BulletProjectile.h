@@ -7,6 +7,7 @@
 #include "GameFramework/Actor.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
+#include "Sound/SoundBase.h"
 #include "Weapons/Projectiles/BulletSpec.h"
 #include "Weapons/Projectiles/ProjectileSpawnData.h"
 #include "GameplayEffectTypes.h"
@@ -216,4 +217,18 @@ public:
 	/** Tracks the state, network authority, and prediction status of a specific ability activation. Holds networking and prediction info. */
 	UPROPERTY()
 	FGameplayAbilityActivationInfo SourceActivationInfo;
+
+	#pragma region Audio
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio")
+	TObjectPtr<USoundBase> BasicVictimHurtSound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio")
+	TObjectPtr<USoundBase> BasicShooterHitSound;
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "Audio")
+	USoundBase* GetVictimHurtSound();
+
+	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "Audio")
+	USoundBase* GetShooterHitSound();
+	#pragma region
 };

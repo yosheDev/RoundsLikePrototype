@@ -152,6 +152,18 @@ void AFPSCharacter::BeginPlay()
 
 	InitializeSensePostProcess();
 
+	// Populate Mesh Dynamic Materials
+	const int32 NumMaterials = GetMesh()->GetNumMaterials();
+	MeshDynamicMaterials.Empty(NumMaterials);
+
+	for (int32 i = 0; i < NumMaterials; ++i)
+	{
+		if (UMaterialInstanceDynamic* DynMat = GetMesh()->CreateAndSetMaterialInstanceDynamic(i))
+		{
+			MeshDynamicMaterials.Add(DynMat);
+		}
+	}
+
 	// Only the owning client needs the spring arm rotational lag.
 	if (!IsLocallyControlled())
 	{
@@ -821,6 +833,18 @@ void AFPSCharacter::UpdateBlurPostProcessWeight(float NewWeight)
 		DynamicRadialBlurPPM,
 		ClampedWeight
 	);
+}
+#pragma endregion
+
+#pragma region Visual
+void AFPSCharacter::Multicast_PlayHurtFX_Implementation()
+{
+	PlayHurtFresnelTimeline();
+}
+
+void AFPSCharacter::PlayHurtFresnelTimeline_Implementation()
+{
+	// Timeline in BP that affects Fresnel parameters on character mesh materials.
 }
 #pragma endregion
 

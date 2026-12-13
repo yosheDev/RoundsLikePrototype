@@ -8,6 +8,7 @@
 #include "FPSHudController.h"
 #include "EnhancedInputSubsystems.h"
 #include "FPSGameState.h"
+#include "Sound/SoundBase.h"
 #include "FPSPlayerController.generated.h"
 
 // Forward Declarations
@@ -100,12 +101,18 @@ public:
 	UFUNCTION(BlueprintCallable, Server, Reliable)
 	void Server_NotifyMatchStateDisplayComplete();
 
+	UFUNCTION(BlueprintCallable, Server, Reliable)
+	void Server_PlayHurtFX();
+
 	// Screen-loading animation finished.
 	UFUNCTION(BlueprintCallable, Server, Reliable)
 	void Server_NotifyLoadingAnimationFinished(EMatchLoadingScreenPhase FinishedPhase);
 
 	UFUNCTION(Client, Reliable)
 	void ClientReturnToMainMenu();
+
+	UFUNCTION(Client, Reliable)
+	void Client_PlaySoundEffect(USoundBase* Sound, bool bIs2D = true);
 
 protected:
 	#pragma region Input Functions

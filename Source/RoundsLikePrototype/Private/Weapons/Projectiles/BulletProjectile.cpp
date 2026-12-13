@@ -5,6 +5,7 @@
 #include "Weapons/Projectiles/BulletProjectile.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
+#include "Sound/SoundBase.h"
 #include "Components/SphereComponent.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "Weapons/Projectiles/BulletSpec.h"
@@ -16,6 +17,7 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "Abilities/AttributeSets/VitalityAttributeSet.h"
 #include "GameplayTagContainer.h"
+#include "FPSPlayerController.h"
 #include "Components/FPSAbilitySystemComponent.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -645,6 +647,35 @@ void ABulletProjectile::ApplyDamage(AActor* Target)
 		Spec->SetSetByCallerMagnitude(TravelDistanceTag, GetBulletTravelDistance());
 
 		TargetASC->ApplyGameplayEffectSpecToSelf(*Spec);
+
+		#pragma region Play Hit or Hurt VFX and also Sounds on Engaged Clients Only
+		if (HasAuthority())
+		{
+			// Victim Hurt SFX, only plays on victims client.
+			if (APawn* VictimPawn = Cast<APawn>(Target))
+			{
+				if (AFPSPlayerController* VictimPC = Cast<AFPSPlayerController>(VictimPawn->GetController()))
+				{
+					VictimPC->Client_PlaySoundEffect(GetVictimHurtSound(), true);
+					VictimPC->Server_PlayHurtFX();
+				}
+			}
+
+			// Shooter Hit Target SFX, only plays on the shooters client.
+			APawn* ShooterPawn = GetInstigator();
+			if (!ShooterPawn)
+			{
+				ShooterPawn = Cast<APawn>(Spec->GetContext().GetInstigator());
+			}
+
+			if (ShooterPawn && ShooterPawn != Target)
+			{
+				if (AFPSPlayerController* ShooterPC = Cast<AFPSPlayerController>(ShooterPawn->GetController()))
+				{
+					ShooterPC->Client_PlaySoundEffect(GetShooterHitSound(), true);
+				}
+			}
+		}
 	}
 }
 #pragma endregion
@@ -675,6 +706,18 @@ void ABulletProjectile::OnIncantationSystemLoaded()
 	//*InBulletData.BulletSpec.BulletSize
 	SpawnedIncantationVFXComponent->SetFloatParameter(FName("ActorScale"), (NiagaraComponent->GetRelativeScale3D().X * BulletData.BulletSpec.BulletSize * IncantationScaleCoefficient * 1.1f)); // The literal is to give players more leeway.
 }
+
+#pragma region Audio
+USoundBase* ABulletProjectile::GetVictimHurtSound()
+{
+	return BasicVictimHurtSound;
+}
+
+USoundBase* ABulletProjectile::GetShooterHitSound()
+{
+	return BasicShooterHitSound;
+}
+#pragma endregion
 
 #pragma region Helpers
 void ABulletProjectile::DrawDebugTrajectory()

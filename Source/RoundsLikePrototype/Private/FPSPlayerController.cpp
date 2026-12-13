@@ -11,6 +11,7 @@
 #include "FPSHudController.h"
 #include "FPSCharacter.h"
 #include "GameFramework/PlayerState.h"
+#include "GameFramework/Pawn.h"
 #include "FPSPlayerState.h"
 #include "EnhancedInputComponent.h"
 #include "FPSGameState.h"
@@ -282,6 +283,13 @@ void AFPSPlayerController::Server_SetHoveredStat_Implementation(int32 WidgetID)
 		UE_LOG(LogTemp, Log, TEXT("DraftUILog: Call EconomyComponent::SetHoveredStat ID is [%d]"), WidgetID);
 	}
 }
+
+void AFPSPlayerController::Server_PlayHurtFX_Implementation()
+{
+	Cast<AFPSCharacter>(GetPawn())->Multicast_PlayHurtFX();
+}
+
+
 #pragma endregion
 
 #pragma region Local UI
@@ -353,4 +361,28 @@ void AFPSPlayerController::ClientReturnToMainMenu_Implementation()
 		TEXT("/Game/Maps/Menus/L_MainMenu"),
 		TRAVEL_Absolute
 	);
+}
+
+void AFPSPlayerController::Client_PlaySoundEffect_Implementation(USoundBase* Sound, bool bIs2D)
+{
+	if (!Sound)
+	{
+		return;
+	}
+
+	if (bIs2D)
+	{
+		UGameplayStatics::PlaySound2D(this, Sound);
+	}
+	else if (APawn* ControlledPawn = GetPawn())
+	{
+		UGameplayStatics::SpawnSoundAttached(
+			Sound,
+			ControlledPawn->GetRootComponent(),
+			NAME_None,
+			FVector::ZeroVector,
+			EAttachLocation::SnapToTarget,
+			true
+		);
+	}
 }

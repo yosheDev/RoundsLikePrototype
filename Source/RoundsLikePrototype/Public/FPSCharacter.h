@@ -277,6 +277,16 @@ public:
 	// If true, simulates the lower body too.
 	UPROPERTY(EditAnywhere)
 	bool bSimulateLowerBody = false;
+
+	// Mesh Materials dynamic. Used for things like hurt fresnel.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Materials")
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> MeshDynamicMaterials;
+
+	UFUNCTION(NetMulticast, Unreliable)
+	void Multicast_PlayHurtFX();
+
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable)
+	void PlayHurtFresnelTimeline();
 #pragma endregion
 
 public:
