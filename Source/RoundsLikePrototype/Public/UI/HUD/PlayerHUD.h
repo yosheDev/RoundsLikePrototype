@@ -10,7 +10,7 @@
 class UTextBlock;
 class UProgressBar;
 class UAmmoRadialSlider;
-class USenseIconWidget;
+class UAbilityIconWidget;
 
 class AFPSPlayerState;
 
@@ -53,10 +53,16 @@ protected:
 	UAmmoRadialSlider* AmmoRadialSlider;
 
 	UPROPERTY(meta = (BindWidget))
-	USenseIconWidget* SenseIconWidget;
+	UAbilityIconWidget* SenseIconWidget;
+	
+	UPROPERTY(meta = (BindWidget))
+	UAbilityIconWidget* SlideIconWidget;
 
 	UFUNCTION()
 	void HandleSenseStateChanged(bool bIsActive, float CooldownAlpha);
+
+	UFUNCTION()
+	void HandleSlideStateChanged(bool bIsActive, float CooldownAlpha);
 
 	UPROPERTY()
 	TObjectPtr<AFPSPlayerState> CachedPlayerState;

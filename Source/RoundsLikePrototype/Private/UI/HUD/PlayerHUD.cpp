@@ -3,7 +3,7 @@
 
 #include "UI/HUD/PlayerHUD.h"
 #include "UI/HUD/AmmoRadialSlider.h"
-#include "UI/HUD/SenseIconWidget.h"
+#include "UI/HUD/AbilityIconWidget.h"
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
 #include "Math/Color.h"
@@ -25,8 +25,12 @@ void UPlayerHUD::NativeConstruct()
     if (!CachedPlayerState || !SenseIconWidget) { return; }
 
     CachedPlayerState->OnSenseStateChanged.AddDynamic(this, &UPlayerHUD::HandleSenseStateChanged);
-    SenseIconWidget->SetSenseActive(CachedPlayerState->IsSenseActive());
+    SenseIconWidget->SetAbilityActive(CachedPlayerState->IsSenseActive());
     SenseIconWidget->SetCooldownAlpha(CachedPlayerState->GetSenseCooldownAlpha());
+
+    CachedPlayerState->OnSlideStateChanged.AddDynamic(this, &UPlayerHUD::HandleSlideStateChanged);
+    SlideIconWidget->SetAbilityActive(CachedPlayerState->IsSlideActive());
+    SlideIconWidget->SetCooldownAlpha(CachedPlayerState->GetSlideCooldownAlpha());
 }
 
 void UPlayerHUD::NativeDestruct()
@@ -101,6 +105,14 @@ void UPlayerHUD::HandleSenseStateChanged(bool bIsActive, float CooldownAlpha)
 {
     if (!SenseIconWidget) { return; }
 
-    SenseIconWidget->SetSenseActive(bIsActive);
+    SenseIconWidget->SetAbilityActive(bIsActive);
     SenseIconWidget->SetCooldownAlpha(CooldownAlpha);
+}
+
+void UPlayerHUD::HandleSlideStateChanged(bool bIsActive, float CooldownAlpha)
+{
+    if (!SlideIconWidget) { return; }
+
+    SlideIconWidget->SetAbilityActive(bIsActive);
+    SlideIconWidget->SetCooldownAlpha(CooldownAlpha);
 }

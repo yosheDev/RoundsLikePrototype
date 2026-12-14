@@ -644,3 +644,107 @@ void AFPSPlayerState::UpdateSenseCooldownAlpha()
 	SetSenseCooldownAlpha(NewAlpha);
 }
 #pragma endregion
+
+#pragma region Sliding
+void AFPSPlayerState::SetSlideActive(bool bActive)
+{
+	if (bSlideActive == bActive)
+	{
+		return;
+	}
+
+	bSlideActive = bActive;
+
+	OnSlideStateChanged.Broadcast(
+		bSlideActive,
+		SlideCooldownAlpha
+	);
+}
+
+void AFPSPlayerState::SetSlideCooldownAlpha(float NewAlpha)
+{
+	NewAlpha = FMath::Clamp(NewAlpha, 0.0f, 1.0f);
+
+	if (FMath::IsNearlyEqual(SlideCooldownAlpha, NewAlpha, 0.001f))
+	{
+		return;
+	}
+
+	SlideCooldownAlpha = NewAlpha;
+
+	OnSlideStateChanged.Broadcast(bSlideActive, SlideCooldownAlpha);
+}
+
+void AFPSPlayerState::HandleSlideCooldownTagChanged(const FGameplayTag Tag, int32 NewCount)
+{
+	if (NewCount > 0)
+	{
+		// Immediately update when cooldown begins.
+		UpdateSlideCooldownAlpha();
+
+		if (!GetWorldTimerManager().IsTimerActive(SlideCooldownTimerHandle))
+		{
+			GetWorldTimerManager().SetTimer(
+				SlideCooldownTimerHandle,
+				this,
+				&AFPSPlayerState::UpdateSlideCooldownAlpha,
+				0.05f,
+				true
+			);
+		}
+	}
+	else
+	{
+		// Cooldown has expired.
+		GetWorldTimerManager().ClearTimer(SlideCooldownTimerHandle);
+
+		SetSlideCooldownAlpha(0.0f);
+	}
+}
+
+void AFPSPlayerState::UpdateSlideCooldownAlpha()
+{
+	if (!FPSAbilitySystemComponent)
+	{
+		return;
+	}
+
+	FGameplayTagContainer CooldownTags;
+
+	CooldownTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("GameplayAbility.Utility.Slide.Cooldown")));
+
+	const FGameplayEffectQuery Query = FGameplayEffectQuery::MakeQuery_MatchAnyOwningTags(CooldownTags);
+
+	const TArray<TPair<float, float>> ActiveCooldowns = FPSAbilitySystemComponent->GetActiveEffectsTimeRemainingAndDuration(Query);
+
+	if (ActiveCooldowns.IsEmpty())
+	{
+		GetWorldTimerManager().ClearTimer(SlideCooldownTimerHandle);
+		SetSlideCooldownAlpha(0.0f);
+		return;
+	}
+
+	float NewAlpha = 0.0f;
+
+	for (const TPair<float, float>& Cooldown : ActiveCooldowns)
+	{
+		const float Remaining = Cooldown.Key;
+		const float Duration = Cooldown.Value;
+
+		if (Duration <= 0.0f)
+		{
+			continue;
+		}
+
+		const float Alpha = FMath::Clamp(
+			Remaining / Duration,
+			0.0f,
+			1.0f
+		);
+
+		NewAlpha = FMath::Max(NewAlpha, Alpha);
+	}
+
+	SetSlideCooldownAlpha(NewAlpha);
+}
+#pragma endregion

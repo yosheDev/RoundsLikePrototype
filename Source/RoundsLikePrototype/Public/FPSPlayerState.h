@@ -21,6 +21,11 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
 	bool, bIsActive,
 	float, CooldownAlpha
 );
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
+	FOnSlideStateChanged,
+	bool, bIsActive,
+	float, CooldownAlpha
+);
 
 UCLASS()
 class ROUNDSLIKEPROTOTYPE_API AFPSPlayerState : public APlayerState
@@ -134,6 +139,8 @@ public:
 
 	void SetSenseActive(bool bActive);
 
+	void SetSenseCooldownAlpha(float NewAlpha);
+
 	UFUNCTION(BlueprintPure, Category = "Abilities|Sense")
 	bool IsSenseActive() const { return bSenseActive; }
 
@@ -145,9 +152,7 @@ private:
 	void HandleSenseCooldownTagChanged(const FGameplayTag Tag, int32 NewCount);
 
 	void UpdateSenseCooldownAlpha();
-
-	void SetSenseCooldownAlpha(float NewAlpha);
-
+	
 	FTimerHandle SenseCooldownTimerHandle;
 
 	FDelegateHandle SenseCooldownTagChangedHandle;
@@ -155,5 +160,35 @@ private:
 	bool bSenseActive = false;
 
 	float SenseCooldownAlpha = 0.0f;
+#pragma endregion
+
+#pragma region Sliding
+public:
+	UPROPERTY(BlueprintAssignable, Category = "Abilities|Sense")
+	FOnSlideStateChanged OnSlideStateChanged;
+
+	void SetSlideActive(bool bActive);
+
+	UFUNCTION(BlueprintPure, Category = "Abilities|Sense")
+	bool IsSlideActive() const { return bSlideActive; }
+
+	UFUNCTION(BlueprintPure, Category = "Abilities|Sense")
+	float GetSlideCooldownAlpha() const { return SlideCooldownAlpha; }
+
+private:
+
+	void HandleSlideCooldownTagChanged(const FGameplayTag Tag, int32 NewCount);
+
+	void UpdateSlideCooldownAlpha();
+
+	void SetSlideCooldownAlpha(float NewAlpha);
+
+	FTimerHandle SlideCooldownTimerHandle;
+
+	FDelegateHandle SlideCooldownTagChangedHandle;
+
+	bool bSlideActive = false;
+
+	float SlideCooldownAlpha = 0.0f;
 #pragma endregion
 };

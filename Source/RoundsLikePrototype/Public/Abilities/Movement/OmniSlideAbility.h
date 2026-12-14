@@ -7,9 +7,8 @@
 #include "Sound/SoundBase.h"
 #include "OmniSlideAbility.generated.h"
 
-/**
- * 
- */
+class AFPSPlayerState;
+
 UCLASS()
 class ROUNDSLIKEPROTOTYPE_API UOmniSlideAbility : public UGameplayAbility
 {
@@ -21,6 +20,19 @@ public:
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Omni Slide|Audio")
     TObjectPtr<USoundBase> SlideSound;
+
+protected:
+
+    virtual const FGameplayTagContainer* GetCooldownTags() const override;
+
+    // Cooldown effect applied when the ability activates.
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Sense")
+    TSubclassOf<UGameplayEffect> CooldownEffect;
+
+private:
+
+    FGameplayTagContainer SlideCooldownTags;
+    TWeakObjectPtr<AFPSPlayerState> LocalPlayerState;
 
 protected:
 

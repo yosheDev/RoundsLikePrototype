@@ -216,6 +216,7 @@ void USenseAbility::CleanupSenseEffect()
 
         if (LocalPlayerState.IsValid())
         {
+            LocalPlayerState->SetSenseCooldownAlpha(1.0f);
             LocalPlayerState->SetSenseActive(false);
         }
 
