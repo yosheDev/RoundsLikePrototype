@@ -169,6 +169,8 @@ public:
 
 	void SetSlideActive(bool bActive);
 
+	void SetSlideCooldownAlpha(float NewAlpha);
+
 	UFUNCTION(BlueprintPure, Category = "Abilities|Sense")
 	bool IsSlideActive() const { return bSlideActive; }
 
@@ -181,7 +183,6 @@ private:
 
 	void UpdateSlideCooldownAlpha();
 
-	void SetSlideCooldownAlpha(float NewAlpha);
 
 	FTimerHandle SlideCooldownTimerHandle;
 

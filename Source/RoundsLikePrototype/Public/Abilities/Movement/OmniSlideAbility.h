@@ -30,9 +30,17 @@ protected:
     TSubclassOf<UGameplayEffect> CooldownEffect;
 
 private:
+    void UpdateSlideEffect();
 
     FGameplayTagContainer SlideCooldownTags;
     TWeakObjectPtr<AFPSPlayerState> LocalPlayerState;
+
+    FTimerHandle SlideUpdateTimerHandle;
+    float SlideStartTime = 0.0f;
+    void UpdateCooldownUI();
+
+    bool bSlideStarted = false;
+    bool bCooldownApplied = false;
 
 protected:
 
