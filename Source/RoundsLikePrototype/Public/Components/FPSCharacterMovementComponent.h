@@ -134,9 +134,11 @@ private:
     bool bPendingSlideStartRequest = false;
     FVector PendingSlideStartDirection = FVector::ForwardVector;
 
-    //UPROPERTY(Replicated)
+public:
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly)
     FVector SlideDirection = FVector::ForwardVector;
 
+private:
     UPROPERTY(EditAnywhere, Category = "Movement|Slide|Networking", meta = (ClampMin = "0.1", ClampMax = "3.0"))
     float SlideMeshCatchupSpeedMultiplier = 1.0f;
 

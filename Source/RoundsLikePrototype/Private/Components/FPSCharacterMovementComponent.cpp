@@ -542,7 +542,7 @@ bool UFPSCharacterMovementComponent::TryStartSlide(const FVector& Direction)
     const UCharacterMovementComponent* MoveComp = CharacterOwner->GetCharacterMovement();
 
     SetMovementMode(MOVE_Custom, SlideCustomMode);
-    
+    Cast<AFPSCharacter>(CharacterOwner)->BeginSlide();
     Cast<AFPSCharacter>(CharacterOwner)->PlaySlideFX();
 
     return true;
@@ -563,6 +563,7 @@ void UFPSCharacterMovementComponent::StopSlide(bool bForJump)
         // If sliding is stopping for a jump, immediately change movement mode and jump.
         if (bForJump)
         {
+            Cast<AFPSCharacter>(CharacterOwner)->EndSlide();
             if (CurrentFloor.IsWalkableFloor())
             {
                 SetMovementMode(MOVE_Walking);
@@ -586,6 +587,7 @@ void UFPSCharacterMovementComponent::StopSlide(bool bForJump)
         CurrentFloor,
         false);
 
+    Cast<AFPSCharacter>(CharacterOwner)->EndSlide();
     if (CurrentFloor.IsWalkableFloor())
     {
         SetMovementMode(MOVE_Walking);

@@ -124,6 +124,12 @@ public:
 
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Movement|Slide")
 	void PlaySlideFX();
+
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Movement|Slide")
+	void BeginSlide();
+
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Movement|Slide")
+	void EndSlide();
 #pragma endregion
 
 #pragma region Sense

@@ -764,6 +764,15 @@ void AFPSCharacter::PlaySlideFX_Implementation()
 	// Timeline in BP.
 }
 
+void AFPSCharacter::BeginSlide_Implementation()
+{
+	// For BP camera effects.
+}
+
+void AFPSCharacter::EndSlide_Implementation()
+{
+	// For BP camera effects.
+}
 #pragma endregion
 
 #pragma region Sense
