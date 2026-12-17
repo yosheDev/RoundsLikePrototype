@@ -68,6 +68,11 @@ class ROUNDSLIKEPROTOTYPE_API UFPSCharacterMovementComponent : public UCharacter
 public:
     UFPSCharacterMovementComponent();
 
+protected:
+    virtual void ApplyImpactPhysicsForces(const FHitResult& Impact, const FVector& ImpactAcceleration, const FVector& ImpactVelocity) override;
+
+public:
+
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement|Slide")
     float SlideDuration = 0.85f;
 

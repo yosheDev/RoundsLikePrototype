@@ -342,6 +342,16 @@ void UFPSCharacterMovementComponent::PhysCustom(float DeltaTime, int32 Iteration
 }
 
 #pragma region Sliding
+void UFPSCharacterMovementComponent::ApplyImpactPhysicsForces(const FHitResult& Impact, const FVector& ImpactAcceleration, const FVector& ImpactVelocity)
+{
+    if (IsSliding())
+    {
+        return;
+    }
+
+    Super::ApplyImpactPhysicsForces(Impact, ImpactAcceleration, ImpactVelocity);
+}
+
 void UFPSCharacterMovementComponent::PhysSlide(float DeltaTime, int32 Iterations)
 {
     if (DeltaTime < MIN_TICK_TIME || !UpdatedComponent || !CharacterOwner)
@@ -438,12 +448,18 @@ void UFPSCharacterMovementComponent::PhysSlide(float DeltaTime, int32 Iterations
 
     if (Hit.IsValidBlockingHit())
     {
-        SlideAlongSurface(
-            Delta,
-            1.f - Hit.Time,
-            Hit.Normal,
-            Hit,
-            true);
+        UPrimitiveComponent* HitComponent = Hit.GetComponent();
+
+        if (IsValid(HitComponent) &&
+            HitComponent->IsSimulatingPhysics(Hit.BoneName))
+        {
+            Velocity = FVector::ZeroVector;
+
+            StopSlide(false);
+            return;
+        }
+
+        SlideAlongSurface(Delta, 1.f - Hit.Time, Hit.Normal, Hit, true);
     }
 
     // Check ground contact after collision resolution.
@@ -528,6 +544,7 @@ bool UFPSCharacterMovementComponent::TryStartSlide(const FVector& Direction)
 
     SlideDirection = NewDirection;
     SlideTimeRemaining = SlideDuration;
+    bEnablePhysicsInteraction = false;
 
     const UCapsuleComponent* Capsule = CharacterOwner->GetCapsuleComponent();
 
@@ -563,6 +580,7 @@ void UFPSCharacterMovementComponent::StopSlide(bool bForJump)
         // If sliding is stopping for a jump, immediately change movement mode and jump.
         if (bForJump)
         {
+            bEnablePhysicsInteraction = true;
             Cast<AFPSCharacter>(CharacterOwner)->EndSlide();
             if (CurrentFloor.IsWalkableFloor())
             {
@@ -588,6 +606,7 @@ void UFPSCharacterMovementComponent::StopSlide(bool bForJump)
         false);
 
     Cast<AFPSCharacter>(CharacterOwner)->EndSlide();
+    bEnablePhysicsInteraction = true;
     if (CurrentFloor.IsWalkableFloor())
     {
         SetMovementMode(MOVE_Walking);
