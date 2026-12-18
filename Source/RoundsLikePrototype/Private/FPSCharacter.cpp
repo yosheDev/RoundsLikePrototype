@@ -280,21 +280,20 @@ void AFPSCharacter::Move(const FInputActionValue& Value)
 
 void AFPSCharacter::JumpStart()
 {
-	if (!bCanControl)
+	if (!bCanControl || bIsDead || !FPSAbilitySystemComponent)
 	{
 		return;
 	}
 
-	// only route inputs if the character is not dead
-	if (!bIsDead)
+	// Buffer the jump
+	if (!GetCharacterMovement()->IsMovingOnGround())
 	{
-		//FPSAbilitySystemComponent->TryActivateAbilitiesByTag(FGameplayTagContainer(FGameplayTag::RequestGameplayTag(TEXT("GameplayAbility.Movement.Jump"))));
-		//GEngine->AddOnScreenDebugMessage(-1, 20.0f, FColor::Yellow, FString::Printf(TEXT("%s cached Jump Handle: %s"), *GetName(), JumpAbilityHandle.IsValid() ? TEXT("true") : TEXT("false")));
-		
-		bool bActivated = FPSAbilitySystemComponent->TryActivateAbility(JumpAbilityHandle);
-
-		//GEngine->AddOnScreenDebugMessage(-1, 20.0f, FColor::Yellow, FString::Printf(TEXT("Did jump ability activate: %s"), bActivated ? TEXT("true") : TEXT("false")));
+		bHasBufferedJump = true;
+		JumpBufferExpireTime = GetWorld()->GetTimeSeconds() + JumpBufferDuration;
+		return;
 	}
+
+	const bool bActivated = FPSAbilitySystemComponent->TryActivateAbility(JumpAbilityHandle);
 }
 
 void AFPSCharacter::JumpEnd()
@@ -304,12 +303,8 @@ void AFPSCharacter::JumpEnd()
 		return;
 	}
 
-	// only route inputs if the character is not dead
 	if (!bIsDead)
 	{
-		//FGameplayTagContainer JumpTags;
-		//JumpTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("GameplayAbility.Movement.Jump")));
-		//FPSAbilitySystemComponent->CancelAbilities(&JumpTags);
 		FPSAbilitySystemComponent->CancelAbilityHandle(JumpAbilityHandle);
 	}
 }
@@ -888,6 +883,43 @@ void AFPSCharacter::Landed(const FHitResult& Hit)
 	Super::Landed(Hit);
 
 	BulletJumps = MaxBulletJumps;
+
+	if (bHasBufferedJump)
+	{
+		GetWorldTimerManager().SetTimerForNextTick(
+			this,
+			&AFPSCharacter::TryConsumeBufferedJump
+		);
+	}
+}
+
+void AFPSCharacter::TryConsumeBufferedJump()
+{
+	if (!bHasBufferedJump)
+	{
+		return;
+	}
+
+	if (GetWorld()->GetTimeSeconds() > JumpBufferExpireTime)
+	{
+		bHasBufferedJump = false;
+		return;
+	}
+
+	if (!bCanControl || bIsDead || !FPSAbilitySystemComponent)
+	{
+		bHasBufferedJump = false;
+		return;
+	}
+
+	if (!GetCharacterMovement()->IsMovingOnGround())
+	{
+		return;
+	}
+
+	bHasBufferedJump = false;
+
+	FPSAbilitySystemComponent->TryActivateAbility(JumpAbilityHandle);
 }
 
 // Multicast RPC called from server when server knows damage is taken. Used for predictions.

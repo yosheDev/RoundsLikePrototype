@@ -276,6 +276,15 @@ public:
 	void OnRep_CanControl();
 
 	void SetCanControl(bool bNewCanControl);
+
+protected:
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Movement|Jump", meta = (AllowPrivateAccess = "true"))
+	float JumpBufferDuration = 0.2f;
+
+	float JumpBufferExpireTime = 0.0f;
+	bool bHasBufferedJump = false;
+
+	void TryConsumeBufferedJump();
 #pragma endregion
 
 #pragma region Visual
