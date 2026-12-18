@@ -286,7 +286,7 @@ void AFPSCharacter::JumpStart()
 	}
 
 	// Buffer the jump
-	if (!GetCharacterMovement()->IsMovingOnGround())
+	if (!GetCharacterMovement()->IsMovingOnGround() && !(Cast<UFPSCharacterMovementComponent>(GetCharacterMovement())->IsSliding()))
 	{
 		bHasBufferedJump = true;
 		JumpBufferExpireTime = GetWorld()->GetTimeSeconds() + JumpBufferDuration;
