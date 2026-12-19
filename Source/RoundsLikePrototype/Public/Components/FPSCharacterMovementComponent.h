@@ -114,6 +114,8 @@ public:
     virtual FNetworkPredictionData_Client* GetPredictionData_Client() const override;
 
 protected:
+    virtual void PhysWalking(float DeltaTime, int32 Iterations) override;
+
     virtual void PhysCustom(float DeltaTime, int32 Iterations) override;
 
     virtual void OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode) override;
@@ -128,6 +130,8 @@ protected:
 
     // Override the network smoothing so that instantaneous bursts of speed can have visual clarity instead of lagging behind.
     virtual void SmoothClientPosition(float DeltaSeconds) override;
+
+    void ApplyConveyorMovement(float DeltaTime);
 private:
     friend class FSavedMove_Custom;
     FSlideNetworkMoveDataContainer SlideNetworkMoveDataContainer;

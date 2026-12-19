@@ -95,7 +95,7 @@ void AConveyorBelt::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	const FVector BeltVelocity = GetActorForwardVector() * BeltSpeed;
+	const FVector BeltVelocity = GetBeltVelocity();
 
 	for (auto Iterator = Riders.CreateIterator(); Iterator; ++Iterator)
 	{

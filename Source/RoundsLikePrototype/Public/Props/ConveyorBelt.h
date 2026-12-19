@@ -32,6 +32,7 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	FVector GetBeltVelocity() const { return GetActorForwardVector() * BeltSpeed; }
 protected:
 	virtual void BeginPlay() override;
 

@@ -6,6 +6,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Net/UnrealNetwork.h"
+#include "Props/ConveyorBelt.h"
 
 namespace SlideMove
 {
@@ -328,6 +329,32 @@ void UFPSCharacterMovementComponent::SmoothClientPosition(float DeltaSeconds)
     Super::SmoothClientPosition(DeltaSeconds);
 
     ClientData->SmoothNetUpdateTime = OriginalSmoothNetUpdateTime;
+}
+
+void UFPSCharacterMovementComponent::PhysWalking(float DeltaTime, int32 Iterations)
+{
+    ApplyConveyorMovement(DeltaTime);
+    Super::PhysWalking(DeltaTime, Iterations);
+}
+
+void UFPSCharacterMovementComponent::ApplyConveyorMovement(float DeltaTime)
+{
+    // Add any state here that should just ignore conveyor belts.
+    if (IsSliding() || !CurrentFloor.IsWalkableFloor()) return;
+
+    const AConveyorBelt* Belt = Cast<AConveyorBelt>(CurrentFloor.HitResult.GetActor());
+    if (!Belt) return;
+
+    FVector ConveyorDelta = Belt->GetBeltVelocity() * DeltaTime;
+    ConveyorDelta.Z = 0.0;
+    if (ConveyorDelta.IsNearlyZero()) return;
+
+    FHitResult Hit;
+    SafeMoveUpdatedComponent(ConveyorDelta, UpdatedComponent->GetComponentQuat(), true, Hit);
+    if (Hit.IsValidBlockingHit())
+    {
+        SlideAlongSurface(ConveyorDelta, 1.0f - Hit.Time, Hit.Normal, Hit, true);
+    }
 }
 
 void UFPSCharacterMovementComponent::PhysCustom(float DeltaTime, int32 Iterations)
