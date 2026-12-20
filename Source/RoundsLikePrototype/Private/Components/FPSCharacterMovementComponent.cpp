@@ -340,7 +340,7 @@ void UFPSCharacterMovementComponent::PhysWalking(float DeltaTime, int32 Iteratio
 void UFPSCharacterMovementComponent::ApplyConveyorMovement(float DeltaTime)
 {
     // Add any state here that should just ignore conveyor belts.
-    if (IsSliding() || !CurrentFloor.IsWalkableFloor()) return;
+    if (!CurrentFloor.IsWalkableFloor()) return;
 
     const AConveyorBelt* Belt = Cast<AConveyorBelt>(CurrentFloor.HitResult.GetActor());
     if (!Belt) return;
@@ -392,6 +392,9 @@ void UFPSCharacterMovementComponent::PhysSlide(float DeltaTime, int32 Iterations
         return;
     }
 
+    // If on conveyor belt, add that movement to slide.
+    ApplyConveyorMovement(DeltaTime);
+
     const UCapsuleComponent* Capsule = CharacterOwner->GetCapsuleComponent();
 
     const float HalfHeight = Capsule->GetScaledCapsuleHalfHeight();
@@ -430,14 +433,9 @@ void UFPSCharacterMovementComponent::PhysSlide(float DeltaTime, int32 Iterations
         }
     }
 
-
-    // Linear deceleration from SlideSpeed to 0.5, make this better later.
-    const float RemainingFraction = FMath::Clamp(
-        SlideTimeRemaining / SlideDuration,
-        0.5f,
-        1.0f);
-
-    const float CurrentSpeed = FMath::Max((MaxWalkSpeed + SlideSpeed) * RemainingFraction, MaxWalkSpeed);
+    // Base speed is always included; only the slide bonus decays.
+    const float BonusFraction = FMath::Clamp(SlideTimeRemaining / (SlideDuration * 0.5f), 0.0f, 1.0f);
+    const float CurrentSpeed = FMath::Max((MaxWalkSpeed + SlideSpeed) * BonusFraction, MaxWalkSpeed);
 
     Velocity = SlideDirection * CurrentSpeed;
 
@@ -607,6 +605,9 @@ void UFPSCharacterMovementComponent::StopSlide(bool bForJump)
         // If sliding is stopping for a jump, immediately change movement mode and jump.
         if (bForJump)
         {
+            // If player jumps while sliding on a slope, maintain a fraction of momentum relative to slope angle.
+            ApplySlideJumpMomentum();
+
             bEnablePhysicsInteraction = true;
             Cast<AFPSCharacter>(CharacterOwner)->EndSlide();
             if (CurrentFloor.IsWalkableFloor())
@@ -672,4 +673,30 @@ void UFPSCharacterMovementComponent::RestoreSlideState(
     }
 }
 
+void UFPSCharacterMovementComponent::ApplySlideJumpMomentum()
+{
+    const FVector SlideHeading = Velocity.GetSafeNormal2D();
+    if (SlideHeading.IsNearlyZero()) return;
+
+    const float CurrentSlideSpeed = FMath::Max(Velocity.Size(), MaxWalkSpeed);
+
+    // 0 on flat ground, uphill, or perpendicular on slope. 1 on the steepest walkable slope heading straight downhill.
+    float SlopeFactor = 0.0f;
+    if (CurrentFloor.IsWalkableFloor())
+    {
+        const FVector FloorNormal = CurrentFloor.HitResult.ImpactNormal;
+        const float SlopeAngleDegrees = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FloorNormal.Z, -1.0f, 1.0f)));
+        const float SteepnessFactor = FMath::Clamp(SlopeAngleDegrees / FMath::Max(GetWalkableFloorAngle(), 1.0f), 0.0f, 1.0f);
+
+        // The horizontal part of a floor's normal points downhill.
+        const FVector DownhillHeading = FVector(FloorNormal.X, FloorNormal.Y, 0.0f).GetSafeNormal();
+        const float DownhillAlignment = FMath::Max(0.0f, FVector::DotProduct(SlideHeading, DownhillHeading));
+
+        SlopeFactor = SteepnessFactor * DownhillAlignment;
+    }
+
+    const float CarriedSpeed = FMath::Lerp(MaxWalkSpeed, CurrentSlideSpeed, SlopeFactor);
+    Velocity.X = SlideHeading.X * CarriedSpeed;
+    Velocity.Y = SlideHeading.Y * CarriedSpeed;
+}
 #pragma endregion

@@ -159,4 +159,6 @@ private:
         bool bWasSliding,
         const FVector& SavedDirection,
         float SavedTimeRemaining);
+
+    void ApplySlideJumpMomentum();
 };
