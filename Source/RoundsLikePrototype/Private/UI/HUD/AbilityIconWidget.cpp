@@ -11,20 +11,31 @@ void UAbilityIconWidget::NativeConstruct()
 	{
 		Icon->SetBrushFromMaterial(IconMaterial);
 		DynamicMaterialInstance = Icon->GetDynamicMaterial();
+		if (DynamicMaterialInstance)
+		{
+			DynamicMaterialInstance->SetScalarParameterValue(FName("Active"), bAbilityActive ? 1.0f : 0.0f);
+			DynamicMaterialInstance->SetScalarParameterValue(FName("CooldownAlpha"), CooldownAlpha);
+		}
 	}
 }
 
 void UAbilityIconWidget::SetAbilityActive_Implementation(bool bActive)
 {
-    bAbilityActive = bActive;
-	DynamicMaterialInstance->SetScalarParameterValue(FName("Active"), bAbilityActive ? 1.0f : 0.0f);
+	if (DynamicMaterialInstance)
+	{
+		bAbilityActive = bActive;
+		DynamicMaterialInstance->SetScalarParameterValue(FName("Active"), bAbilityActive ? 1.0f : 0.0f);
+	}
 }
 
 void UAbilityIconWidget::SetCooldownAlpha_Implementation(float NewAlpha)
 {
-    CooldownAlpha = FMath::Clamp(NewAlpha, 0.0f, 1.0f);
 	if (DynamicMaterialInstance)
 	{
-		DynamicMaterialInstance->SetScalarParameterValue(FName("CooldownAlpha"), CooldownAlpha);
+		CooldownAlpha = FMath::Clamp(NewAlpha, 0.0f, 1.0f);
+		if (DynamicMaterialInstance)
+		{
+			DynamicMaterialInstance->SetScalarParameterValue(FName("CooldownAlpha"), CooldownAlpha);
+		}
 	}
 }

@@ -680,7 +680,7 @@ void UFPSCharacterMovementComponent::ApplySlideJumpMomentum()
 
     const float CurrentSlideSpeed = FMath::Max(Velocity.Size(), MaxWalkSpeed);
 
-    // 0 on flat ground, uphill, or perpendicular on slope. 1 on the steepest walkable slope heading straight downhill.
+    // 0 on flat ground, uphill, or across the slope; 1 on the steepest walkable slope heading straight downhill.
     float SlopeFactor = 0.0f;
     if (CurrentFloor.IsWalkableFloor())
     {
