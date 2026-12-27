@@ -276,7 +276,7 @@ void AFPSGameMode::RebindPlayerStates()
 
 void AFPSGameMode::RestartPlayer(AController* NewPlayer)
 {
-	AActor* StartSpot = FindPlayerStart(NewPlayer);
+	AActor* StartSpot = ChoosePlayerStart(NewPlayer);
 
 	RestartPlayerAtPlayerStart(NewPlayer, StartSpot);
 

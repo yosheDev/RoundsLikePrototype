@@ -5,6 +5,7 @@
 
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
+#include "EngineUtils.h" // For TActorRange
 #include "InputMappingContext.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/PlayerStart.h"
@@ -23,6 +24,16 @@ void AFPSPlayerController::BeginPlay()
 	Super::BeginPlay();
 	PlayerCharacter = Cast<AFPSCharacter>(GetPawn());
 	SetupMappingContexts(); // Set up Mapping Contexts
+}
+
+void AFPSPlayerController::PreClientTravel(const FString& PendingURL, ETravelType TravelType, bool bIsSeamlessTravel)
+{
+	Super::PreClientTravel(PendingURL, TravelType, bIsSeamlessTravel);
+
+	for (AFPSCharacter* FPSCharacter : TActorRange<AFPSCharacter>(GetWorld()))
+	{
+		FPSCharacter->ReleasePhysicalAnimation();
+	}
 }
 
 void AFPSPlayerController::SetupMappingContexts()

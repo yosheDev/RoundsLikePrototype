@@ -457,7 +457,7 @@ bool ABulletProjectile::MoveProjectileWithCollision(const FVector& StartPosition
 	const float SegmentDistance = FVector::Distance(StartPosition, Hit.Location);
 	BulletTravelDistance += SegmentDistance;
 
-	SetActorLocation(Hit.Location);
+	SetActorLocation(Hit.Location, true);
 	BounceProjectile(Hit);
 	return true;
 }

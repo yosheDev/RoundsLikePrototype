@@ -16,21 +16,22 @@ void UPlayerHUD::NativeConstruct()
     // Set default health values.
     UpdateHealthBar(100.0f, 100.0f);
 
-    APlayerController* PlayerController = GetOwningPlayer();
+    TryBindToPlayerState();
+}
 
+void UPlayerHUD::TryBindToPlayerState()
+{
+    APlayerController* PlayerController = GetOwningPlayer();
     if (!PlayerController) { return; }
 
     CachedPlayerState = PlayerController->GetPlayerState<AFPSPlayerState>();
+    if (!CachedPlayerState) { return; }
 
-    if (!CachedPlayerState || !SenseIconWidget) { return; }
+    CachedPlayerState->OnSenseStateChanged.AddUniqueDynamic(this, &UPlayerHUD::HandleSenseStateChanged);
+    CachedPlayerState->OnSlideStateChanged.AddUniqueDynamic(this, &UPlayerHUD::HandleSlideStateChanged);
 
-    CachedPlayerState->OnSenseStateChanged.AddDynamic(this, &UPlayerHUD::HandleSenseStateChanged);
-    SenseIconWidget->SetAbilityActive(CachedPlayerState->IsSenseActive());
-    SenseIconWidget->SetCooldownAlpha(CachedPlayerState->GetSenseCooldownAlpha());
-
-    CachedPlayerState->OnSlideStateChanged.AddDynamic(this, &UPlayerHUD::HandleSlideStateChanged);
-    SlideIconWidget->SetAbilityActive(CachedPlayerState->IsSlideActive());
-    SlideIconWidget->SetCooldownAlpha(CachedPlayerState->GetSlideCooldownAlpha());
+    HandleSenseStateChanged(CachedPlayerState->IsSenseActive(), CachedPlayerState->GetSenseCooldownAlpha());
+    HandleSlideStateChanged(CachedPlayerState->IsSlideActive(), CachedPlayerState->GetSlideCooldownAlpha());
 }
 
 void UPlayerHUD::NativeDestruct()
@@ -42,10 +43,25 @@ void UPlayerHUD::NativeDestruct()
             &UPlayerHUD::HandleSenseStateChanged
         );
 
+        CachedPlayerState->OnSlideStateChanged.RemoveDynamic(
+            this,
+            &UPlayerHUD::HandleSlideStateChanged
+        );
+
         CachedPlayerState = nullptr;
     }
 
     Super::NativeDestruct();
+}
+
+void UPlayerHUD::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+    Super::NativeTick(MyGeometry, InDeltaTime);
+
+    if (!CachedPlayerState)
+    {
+        TryBindToPlayerState();
+    }
 }
 
 void UPlayerHUD::UpdateHealthBar(float CurrentHealth, float MaxHealth)

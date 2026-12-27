@@ -83,6 +83,7 @@ void AFPSCharacter::BeginPlay()
 	Super::BeginPlay();
 
 	#pragma region Initialize Physical Animation Component
+
 	PhysicalAnimationComponent->SetSkeletalMeshComponent(GetMesh());
 
 	#pragma region Upper Body
@@ -141,9 +142,9 @@ void AFPSCharacter::BeginPlay()
 			true,
 			true
 		);
-		#pragma endregion
+	#pragma endregion
 	}
-	
+
 	#pragma endregion
 
 	DynamicRadialBlurPPM = UMaterialInstanceDynamic::Create(RadialBlurPPM, this);
@@ -174,7 +175,20 @@ void AFPSCharacter::BeginPlay()
 
 void AFPSCharacter::EndPlay(EEndPlayReason::Type EndPlayReason)
 {
+	ReleasePhysicalAnimation();
+
 	Super::EndPlay(EndPlayReason);
+}
+
+void AFPSCharacter::ReleasePhysicalAnimation()
+{
+	if (PhysicalAnimationComponent)
+	{
+		PhysicalAnimationComponent->DestroyComponent();
+		// Need to call ConditionalBeginDestroy() or else clients have a crash when undergoing seamless travel.
+		PhysicalAnimationComponent->ConditionalBeginDestroy();
+		PhysicalAnimationComponent = nullptr;
+	}
 }
 
 void AFPSCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

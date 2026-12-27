@@ -26,6 +26,8 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Player")
 	AFPSCharacter* PlayerCharacter;
 
+	virtual void PreClientTravel(const FString& PendingURL, ETravelType TravelType, bool bIsSeamlessTravel) override;
+
 protected:
 	#pragma region Input System
 	/** Default input mapping contexts for players */

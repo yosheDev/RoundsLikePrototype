@@ -135,6 +135,20 @@ bool FSavedMove_Custom::CanCombineWith(
 
     return FSavedMove_Character::CanCombineWith(NewMove, Character, MaxDelta);
 }
+
+void FSavedMove_Custom::CombineWith(const FSavedMove_Character* OldMove, ACharacter* Character, APlayerController* PlayerController, const FVector& OldStartLocation)
+{
+    FSavedMove_Character::CombineWith(OldMove, Character, PlayerController, OldStartLocation);
+
+    const FSavedMove_Custom* OldSlideMove = static_cast<const FSavedMove_Custom*>(OldMove);
+
+    if (UFPSCharacterMovementComponent* MoveComp = Cast<UFPSCharacterMovementComponent>(Character->GetCharacterMovement()))
+    {
+        // Rewind the timer along with position and velocity
+        MoveComp->SlideTimeRemaining = OldSlideMove->SavedSlideTimeRemaining;
+        SavedSlideTimeRemaining = OldSlideMove->SavedSlideTimeRemaining;
+    }
+}
 #pragma endregion
 
 #pragma region Network Move Data
@@ -389,11 +403,10 @@ void UFPSCharacterMovementComponent::PhysSlide(float DeltaTime, int32 Iterations
     if (CharacterOwner && CharacterOwner->GetLocalRole() == ROLE_SimulatedProxy)
     {
         // Do not run a second local slide simulation for simulated proxies.
+        FHitResult ProxyHit;
+        SafeMoveUpdatedComponent(Velocity * DeltaTime, UpdatedComponent->GetComponentQuat(), true, ProxyHit);
         return;
     }
-
-    // If on conveyor belt, add that movement to slide.
-    ApplyConveyorMovement(DeltaTime);
 
     const UCapsuleComponent* Capsule = CharacterOwner->GetCapsuleComponent();
 
@@ -429,9 +442,13 @@ void UFPSCharacterMovementComponent::PhysSlide(float DeltaTime, int32 Iterations
         // If slide was successfully stopped.
         if (!IsSliding())
         {
+            StartNewPhysics(DeltaTime, Iterations);
             return;
         }
     }
+
+    // If on conveyor belt, add that movement to slide.
+    ApplyConveyorMovement(DeltaTime);
 
     // Base speed is always included; only the slide bonus decays.
     const float BonusFraction = FMath::Clamp(SlideTimeRemaining / (SlideDuration * 0.5f), 0.0f, 1.0f);
@@ -584,8 +601,14 @@ bool UFPSCharacterMovementComponent::TryStartSlide(const FVector& Direction)
     const UCharacterMovementComponent* MoveComp = CharacterOwner->GetCharacterMovement();
 
     SetMovementMode(MOVE_Custom, SlideCustomMode);
-    Cast<AFPSCharacter>(CharacterOwner)->BeginSlide();
-    Cast<AFPSCharacter>(CharacterOwner)->PlaySlideFX();
+
+    // If not replaying a svaed move, call the BP implemenation functions.
+    if (!CharacterOwner->bClientUpdating)
+    {
+        Cast<AFPSCharacter>(CharacterOwner)->BeginSlide();
+        Cast<AFPSCharacter>(CharacterOwner)->PlaySlideFX();
+    }
+    
 
     return true;
 }
@@ -600,6 +623,7 @@ void UFPSCharacterMovementComponent::StopSlide(bool bForJump)
     // Is there enough space to end the slide?
     if (CharacterOwner && CharacterOwner->bIsCrouched)
     {
+        bWantsToCrouch = false;
         CharacterOwner->UnCrouch();
 
         // If sliding is stopping for a jump, immediately change movement mode and jump.
@@ -609,7 +633,11 @@ void UFPSCharacterMovementComponent::StopSlide(bool bForJump)
             ApplySlideJumpMomentum();
 
             bEnablePhysicsInteraction = true;
-            Cast<AFPSCharacter>(CharacterOwner)->EndSlide();
+            if (!CharacterOwner->bClientUpdating)
+            {
+                Cast<AFPSCharacter>(CharacterOwner)->EndSlide();
+            }
+            
             if (CurrentFloor.IsWalkableFloor())
             {
                 SetMovementMode(MOVE_Walking);
@@ -618,6 +646,7 @@ void UFPSCharacterMovementComponent::StopSlide(bool bForJump)
             {
                 SetMovementMode(MOVE_Falling);
             }
+            return;
         }
 
         // Not enough clearance to stand yet.
@@ -633,7 +662,11 @@ void UFPSCharacterMovementComponent::StopSlide(bool bForJump)
         CurrentFloor,
         false);
 
-    Cast<AFPSCharacter>(CharacterOwner)->EndSlide();
+    if (!CharacterOwner->bClientUpdating)
+    {
+        Cast<AFPSCharacter>(CharacterOwner)->EndSlide();
+    }
+
     bEnablePhysicsInteraction = true;
     if (CurrentFloor.IsWalkableFloor())
     {

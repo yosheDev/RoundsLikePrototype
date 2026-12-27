@@ -20,6 +20,8 @@ class ROUNDSLIKEPROTOTYPE_API UPlayerHUD : public UUserWidget
 	GENERATED_BODY()
 	
 public:
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+
 	// Update visual display of the health bar.
 	UFUNCTION(Category = "Health Bar")
 	void UpdateHealthBar(float CurrentHealth, float MaxHealth);
@@ -41,7 +43,7 @@ protected:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 
-	// IMPORTANT: "meta = (BindWidget)" is what allows the c++ to connect to actual widget in designer. MUST match name.
+	void TryBindToPlayerState();
 
 	UPROPERTY(meta = (BindWidget))
 	UProgressBar* HealthBar;

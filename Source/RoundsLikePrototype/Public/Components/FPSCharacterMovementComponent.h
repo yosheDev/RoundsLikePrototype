@@ -30,6 +30,7 @@ public:
     virtual void SetMoveFor(ACharacter* Character, float InDeltaTime, const FVector& NewAccel, FNetworkPredictionData_Client_Character& ClientData) override;
     virtual void PrepMoveFor(ACharacter* Character) override;
     virtual bool CanCombineWith(const FSavedMovePtr& NewMove, ACharacter* Character, float MaxDelta) const override;
+    virtual void CombineWith(const FSavedMove_Character* OldMove, ACharacter* Character, APlayerController* PlayerController, const FVector& OldStartLocation) override;
 };
 
 struct FSlideNetworkMoveData : public FCharacterNetworkMoveData

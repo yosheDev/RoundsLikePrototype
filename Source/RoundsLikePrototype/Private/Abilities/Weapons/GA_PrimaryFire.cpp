@@ -32,13 +32,13 @@ void UGA_PrimaryFire::ActivateAbility(
 {
     Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
     
-    UE_LOG(
+    /*UE_LOG(
         LogTemp,
         Warning,
         TEXT("FireLog: [%s] ACTIVATE PrimaryFire | AbilityActive=%s"),
         ActorInfo->AvatarActor.Get()->HasAuthority() ? TEXT("SERVER") : TEXT("CLIENT"),
         IsActive() ? TEXT("TRUE") : TEXT("FALSE")
-    );
+    );*/
 
     // Is there an avatar actor?
     if (AActor* Avatar = ActorInfo->AvatarActor.Get())
@@ -72,8 +72,8 @@ void UGA_PrimaryFire::ActivateAbility(
         }
 
         FString RoleString = ActorInfo->AvatarActor.Get()->HasAuthority() ? TEXT("SERVER") : TEXT("CLIENT");
-        UE_LOG(LogTemp, Log, TEXT("FireLog: [%s]: Has passed weapon check"), *RoleString);
-        GEngine->AddOnScreenDebugMessage(-1, 5.0f, FColor::Green, FString::Printf(TEXT("%s Ammo: %d"), *RoleString, AmmoComponent->CurrentAmmo));
+        //UE_LOG(LogTemp, Log, TEXT("FireLog: [%s]: Has passed weapon check"), *RoleString);
+        //GEngine->AddOnScreenDebugMessage(-1, 5.0f, FColor::Green, FString::Printf(TEXT("%s Ammo: %d"), *RoleString, AmmoComponent->CurrentAmmo));
         #pragma endregion
 
         Weapon->OnBurstComplete.AddUObject(this, &UGA_PrimaryFire::OnBurstComplete);

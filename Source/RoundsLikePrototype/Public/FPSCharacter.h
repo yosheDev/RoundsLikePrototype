@@ -302,6 +302,9 @@ public:
 
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable)
 	void PlayHurtFresnelTimeline();
+
+	// Destroy/clean up the physical animation component manually. Workaround for it causing client crashes through replication with seamless travel.
+	void ReleasePhysicalAnimation();
 #pragma endregion
 
 public:
