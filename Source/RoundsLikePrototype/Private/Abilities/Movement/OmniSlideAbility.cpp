@@ -156,7 +156,19 @@ void UOmniSlideAbility::ExecuteOmniSlide_Implementation()
     {
         UGameplayStatics::SpawnSoundAttached(
             SlideSound,
-            Character->GetRootComponent()
+            Character->GetRootComponent(),
+            NAME_None,
+            FVector::ZeroVector,
+            FRotator::ZeroRotator,
+            EAttachLocation::KeepRelativeOffset,
+            true,
+            1.0f,
+            1.0f,
+            0.0f,
+            SlideSoundAttenuation,
+            nullptr,
+            true
+
         );
     }
 }

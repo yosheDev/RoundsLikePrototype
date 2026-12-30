@@ -441,20 +441,24 @@ void AFPSPlayerState::PostInitializeComponents()
 {
 	Super::PostInitializeComponents();
 
-	// Restore Attributes to their Data Table base values. Any upgrades will be reapplied in RestorePlayerBuildsAfterTravel().
-	if (VitalityAttributeSet && VitalityAttributeDataTable)
+	if (HasAuthority())
 	{
-		VitalityAttributeSet->InitFromMetaDataTable(VitalityAttributeDataTable);
-	}
-	if (MovementAttributeSet && MovementAttributeDataTable)
-	{
-		MovementAttributeSet->InitFromMetaDataTable(MovementAttributeDataTable);
-	}
-	if (GunplayAttributeSet && GunplayAttributeDataTable)
-	{
-		GunplayAttributeSet->InitFromMetaDataTable(GunplayAttributeDataTable);
+		// Restore Attributes to their Data Table base values. Any upgrades will be reapplied in RestorePlayerBuildsAfterTravel().
+		if (VitalityAttributeSet && VitalityAttributeDataTable)
+		{
+			VitalityAttributeSet->InitFromMetaDataTable(VitalityAttributeDataTable);
+		}
+		if (MovementAttributeSet && MovementAttributeDataTable)
+		{
+			MovementAttributeSet->InitFromMetaDataTable(MovementAttributeDataTable);
+		}
+		if (GunplayAttributeSet && GunplayAttributeDataTable)
+		{
+			GunplayAttributeSet->InitFromMetaDataTable(GunplayAttributeDataTable);
+		}
 	}
 
+	// Currently this block also causes issues. Doesn't work as intended yet.
 	if (HasAuthority() && GetGameInstance())
 	{
 		if (const UAttributeOverrideSubsystem* OverrideSubsystem = GetGameInstance()->GetSubsystem<UAttributeOverrideSubsystem>())

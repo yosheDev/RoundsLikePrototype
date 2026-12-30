@@ -26,6 +26,8 @@ void UAttributeOverrideSubsystem::ApplyOverrides(UAbilitySystemComponent* Abilit
 {
 	for (const TPair<FGameplayAttribute, float>& Override : Overrides)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("OVERRIDE: %s = %f"), *Override.Key.GetName(), Override.Value);
+
 		if (AbilitySystem && AbilitySystem->HasAttributeSetForAttribute(Override.Key))
 		{
 			AbilitySystem->SetNumericAttributeBase(Override.Key, Override.Value);

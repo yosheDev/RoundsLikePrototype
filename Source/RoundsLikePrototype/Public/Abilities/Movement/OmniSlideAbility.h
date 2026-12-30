@@ -21,6 +21,9 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Omni Slide|Audio")
     TObjectPtr<USoundBase> SlideSound;
 
+    UPROPERTY(EditDefaultsOnly, Category = "Audio")
+    TObjectPtr<USoundAttenuation> SlideSoundAttenuation;
+
 protected:
 
     virtual const FGameplayTagContainer* GetCooldownTags() const override;

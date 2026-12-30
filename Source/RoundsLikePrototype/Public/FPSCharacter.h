@@ -227,6 +227,10 @@ protected:
 	UFUNCTION()
 	void SyncGunplayAttributes();
 
+	// Handles attributes that are copied instead of read from
+	void BindGunplayAttributeChanges();
+	void HandleGunplayAttributeChanged(const FOnAttributeChangeData& ChangeData);
+
 	void OnHealthChanged(const FOnAttributeChangeData& Data);
 	void OnMaxHealthChanged(const FOnAttributeChangeData& Data);
 	void OnMaxSpeedChanged(const FOnAttributeChangeData& Data);

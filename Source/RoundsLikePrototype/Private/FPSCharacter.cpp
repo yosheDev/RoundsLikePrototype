@@ -201,18 +201,12 @@ void AFPSCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 
 void AFPSCharacter::PossessedBy(AController* NewController)
 {
-	UE_LOG(LogTemp, Warning,
-		TEXT("=== PossessedBy START === Character=%s Controller=%s"),
-		*GetName(),
-		NewController ? *NewController->GetName() : TEXT("NULL"));
-
-	/* PossessedBy() runs when controller possesses this character. Only runs on the server.*/
+	// PossessedBy() runs when controller possesses this character.
 	Super::PossessedBy(NewController);
 
 	if (!FPSAbilitySystemComponent)
 	{
-		UE_LOG(LogTemp, Warning,
-			TEXT("PossessedBy: Calling InitializeAbilitySystem"));
+		UE_LOG(LogTemp, Warning, TEXT("PossessedBy: Calling InitializeAbilitySystem"));
 		InitializeAbilitySystem();
 	}
 
@@ -221,10 +215,7 @@ void AFPSCharacter::PossessedBy(AController* NewController)
 		CreateAndEquipWeapon_Implementation(DefaultWeaponClass);
 	}
 
-	UE_LOG(LogTemp, Warning,
-		TEXT("=== PossessedBy END === Character=%s Controller=%s"),
-		*GetName(),
-		NewController ? *NewController->GetName() : TEXT("NULL"));
+	BindGunplayAttributeChanges(); //t1
 }
 
 #pragma region OnRep Functions
@@ -237,16 +228,20 @@ void AFPSCharacter::OnRep_PlayerState()
 	{
 		InitializeAbilitySystem();
 	}
+
+	BindGunplayAttributeChanges(); //t1
 }
 
 void AFPSCharacter::OnRep_CurrentWeapon()
 {
-	UE_LOG(LogTemp, Warning, TEXT("[%s] CurrentWeapon replicated: %s"),
+	/*UE_LOG(LogTemp, Warning, TEXT("[%s] CurrentWeapon replicated: %s"),
 		HasAuthority() ? TEXT("SERVER") : TEXT("CLIENT"),
-		CurrentWeapon ? *CurrentWeapon->GetName() : TEXT("NULL"));
+		CurrentWeapon ? *CurrentWeapon->GetName() : TEXT("NULL"));*/
 
 	// Server does this in CreateAndEquipWeapon instead of here.
 	SpawnFirstPersonWeapon();
+
+	SyncGunplayAttributes(); //t1
 }
 
 #pragma endregion
@@ -463,6 +458,8 @@ void AFPSCharacter::CreateAndEquipWeapon_Implementation(TSubclassOf<AProjectileW
 	CurrentWeapon = Weapon;
 	CurrentWeapon->AttachToComponent(GetMesh(), AttachmentRules, ThirdPersonWeaponSocket);
 
+	SyncGunplayAttributes(); // t1
+
 	/** Clients do this on OnRep_CurrentWeapon instead of here. */
 	SpawnFirstPersonWeapon();
 }
@@ -654,7 +651,10 @@ void AFPSCharacter::GiveDefaultAbilities()
 		// Ensure the asset pointer itself isn't null and PS is valid
 		if (!SkillAsset || !PS) { continue; }
 
-		PS->Server_AddAccruedAbility(SkillAsset->AbilityTag);
+		if (!PS->AccruedAbilities.Contains(SkillAsset->AbilityTag))
+		{
+			PS->Server_AddAccruedAbility(SkillAsset->AbilityTag);
+		}
 	}
 }
 
@@ -1037,6 +1037,32 @@ void AFPSCharacter::SyncGunplayAttributes()
 	}
 }
 
+#pragma region Sync Attributes That Are Copied Instead of Read
+void AFPSCharacter::BindGunplayAttributeChanges()
+{
+	const AFPSPlayerState* FPSPlayerState = GetPlayerState<AFPSPlayerState>();
+	if (!FPSPlayerState)
+	{
+		return;
+	}
+
+	UAbilitySystemComponent* AbilitySystem = FPSPlayerState->GetAbilitySystemComponent();
+
+	for (const FGameplayAttribute& Attribute : { UGunplayAttributeSet::GetClipCapacityAttribute(), UGunplayAttributeSet::GetBulletRegenAttribute() })
+	{
+		FOnGameplayAttributeValueChange& ChangeDelegate = AbilitySystem->GetGameplayAttributeValueChangeDelegate(Attribute);
+		ChangeDelegate.RemoveAll(this); // Avoids binding twice
+		ChangeDelegate.AddUObject(this, &AFPSCharacter::HandleGunplayAttributeChanged);
+	}
+}
+
+void AFPSCharacter::HandleGunplayAttributeChanged(const FOnAttributeChangeData& ChangeData)
+{
+	SyncGunplayAttributes();
+}
+#pragma endregion
+
+#pragma region Player Scale
 void AFPSCharacter::Server_UpdatePlayerScale_Implementation()
 {
 	UE_LOG(LogTemp, Log, TEXT("ScaleLog: [%s] | [%f]"), GetLocalRole() == ROLE_Authority ? TEXT("SERVER") : TEXT("CLIENT"), VitalityAttributes->GetBodySize());
@@ -1097,6 +1123,7 @@ void AFPSCharacter::ApplyPlayerScale()
 	//	}
 	//}
 }
+#pragma endregion
 #pragma endregion
 
 #pragma region On Attribute Changed Delegate Functions
