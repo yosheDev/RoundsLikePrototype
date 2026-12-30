@@ -388,6 +388,10 @@ void AFPSPlayerState::ApplyAbilityDefinition(UAbilityDefinition* Definition)
 	{
 		if (AbilityClass)
 		{
+			UE_LOG(LogTemp, Warning, TEXT("GRANT: %s ReplicationPolicy=%d"),
+				*AbilityClass->GetPathName(),
+				static_cast<int32>(AbilityClass.GetDefaultObject()->GetReplicationPolicy()));
+
 			FGameplayAbilitySpec Spec(AbilityClass, 1, -1, this);
 			FPSAbilitySystemComponent->GiveAbility(Spec);
 		}
