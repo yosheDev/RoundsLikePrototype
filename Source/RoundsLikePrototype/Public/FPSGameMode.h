@@ -31,9 +31,16 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Default | Maps")
 	TObjectPtr<UArenaMapsDataAsset> ArenaMapData;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Draft", meta = (ClampMin = "5.0"))
+	float DraftTimeLimit = 30.0f;
+
 	UPROPERTY()
 	AFPSGameState* FPSGameState;
 	
+	/** Tracks that can play for the match. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Music")
+	TArray<TSoftObjectPtr<USoundBase>> MusicTracks;
+
 protected:
 
 	/** The timer handle that will be used for any countdowns, delays, etc. for match state transitions and flow. */
@@ -114,8 +121,14 @@ public:
 	/** Generate the ability pool to choose from. Each player has a seperate pool to pick from. */
 	void GenerateAbilityChoices();
 
-	/** Executes when a player has locked in their draft pick. */
+	/** When the draft timer runs out before player has submitted their choices. */
+	void HandleDraftTimeExpired();
+
+	/** Executes when the loser player has locked in their draft pick. */
 	void PlayerFinishedDraft(AFPSPlayerController* PC);
+
+	/** Handles actual closing of the draft phase. */
+	void FinishDraft();
 
 	/** Executes after ability draft stage has completed. Counts down the start for the round. */
 	void BeginRoundStartCountdown();

@@ -9,6 +9,7 @@
 #include "Engine/DataTable.h"
 #include "GameplayEffectTypes.h"
 #include "Subsystems/MatchInstanceSubsystem.h"
+#include "Subsystems/AttributeOverrideSubsystem.h"
 #include "Abilities/AbilityDefinition.h"
 #include "Abilities/AbilityDefinitionHelper.h"
 #include "TimerManager.h"
@@ -452,6 +453,15 @@ void AFPSPlayerState::PostInitializeComponents()
 	if (GunplayAttributeSet && GunplayAttributeDataTable)
 	{
 		GunplayAttributeSet->InitFromMetaDataTable(GunplayAttributeDataTable);
+	}
+
+	if (HasAuthority() && GetGameInstance())
+	{
+		if (const UAttributeOverrideSubsystem* OverrideSubsystem = GetGameInstance()->GetSubsystem<UAttributeOverrideSubsystem>())
+		{
+			OverrideSubsystem->ApplyOverrides(FPSAbilitySystemComponent);
+			VitalityAttributeSet->SetHealth(VitalityAttributeSet->GetMaxHealth());
+		}
 	}
 }
 

@@ -112,6 +112,14 @@ UDraftingUI* AFPSHudController::GetDraftingWidget()
     }
 }
 
+void AFPSHudController::ForceDraftEnd(bool ApplySelected)
+{
+    if (DraftingWidget)
+    {
+        DraftingWidget->GrantAbilities();
+    }
+}
+
 void AFPSHudController::BeginTranslateBottlecap(uint8 BottlecapID, FBottlecapReturnLocation ReturnLocationSS, bool bIsDeallocating)
 {
     UE_LOG(LogTemp, Error, TEXT("HUD BeginTranslateBottlecap %d"), BottlecapID);

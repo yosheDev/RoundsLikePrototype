@@ -27,7 +27,7 @@ public:
     {
 
     }
-
+    
     virtual FSavedMovePtr AllocateNewMove() override
     {
         return FSavedMovePtr(new FSavedMove_Custom());
@@ -147,6 +147,9 @@ void FSavedMove_Custom::CombineWith(const FSavedMove_Character* OldMove, ACharac
         // Rewind the timer along with position and velocity
         MoveComp->SlideTimeRemaining = OldSlideMove->SavedSlideTimeRemaining;
         SavedSlideTimeRemaining = OldSlideMove->SavedSlideTimeRemaining;
+
+        MoveComp->SlideDirection = OldSlideMove->SavedSlideDirection;
+        SavedSlideDirection = OldSlideMove->SavedSlideDirection;
     }
 }
 #pragma endregion
@@ -393,6 +396,28 @@ void UFPSCharacterMovementComponent::ApplyImpactPhysicsForces(const FHitResult& 
     Super::ApplyImpactPhysicsForces(Impact, ImpactAcceleration, ImpactVelocity);
 }
 
+bool UFPSCharacterMovementComponent::HasRoomToStand() const
+{
+    const UCapsuleComponent* Capsule = CharacterOwner->GetCapsuleComponent();
+    const ACharacter* DefaultCharacter = CharacterOwner->GetClass()->GetDefaultObject<ACharacter>();
+
+    const float StandingHalfHeight = DefaultCharacter->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() * Capsule->GetShapeScale();
+    const float HeightOffset = StandingHalfHeight - Capsule->GetScaledCapsuleHalfHeight() + MAX_FLOOR_DIST;
+    const FVector StandingCenter = UpdatedComponent->GetComponentLocation() + FVector(0.0f, 0.0f, HeightOffset);
+
+    FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(SlideHeadroom), false, CharacterOwner);
+    FCollisionResponseParams ResponseParams;
+    InitCollisionParams(QueryParams, ResponseParams);
+
+    return !GetWorld()->OverlapBlockingTestByChannel(
+        StandingCenter,
+        FQuat::Identity,
+        UpdatedComponent->GetCollisionObjectType(),
+        FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius() - 1.0f, StandingHalfHeight),
+        QueryParams,
+        ResponseParams);
+}
+
 void UFPSCharacterMovementComponent::PhysSlide(float DeltaTime, int32 Iterations)
 {
     if (DeltaTime < MIN_TICK_TIME || !UpdatedComponent || !CharacterOwner)
@@ -450,18 +475,24 @@ void UFPSCharacterMovementComponent::PhysSlide(float DeltaTime, int32 Iterations
     // If on conveyor belt, add that movement to slide.
     ApplyConveyorMovement(DeltaTime);
 
+    const bool bHasRoomToStand = HasRoomToStand();
+
+    const FVector SteerDirection = Acceleration.GetSafeNormal2D();
+    if (!SteerDirection.IsNearlyZero())
+    {
+        const float SteeringRate = bHasRoomToStand ? SlideSteeringRate : TrappedSteeringRate;
+        const float NewYaw = FMath::FixedTurn(SlideDirection.Rotation().Yaw, SteerDirection.Rotation().Yaw, SteeringRate * DeltaTime);
+        SlideDirection = FRotator(0.0f, NewYaw, 0.0f).Vector();
+    }
+
     // Base speed is always included; only the slide bonus decays.
-    const float BonusFraction = FMath::Clamp(SlideTimeRemaining / (SlideDuration * 0.5f), 0.0f, 1.0f);
+    // Full slide speed while there's no room to stand, otherwise it feels sluggish.
+    const float BonusFraction = bHasRoomToStand
+        ? FMath::Clamp(SlideTimeRemaining / (SlideDuration * 0.5f), 0.0f, 1.0f)
+        : 1.0f;
     const float CurrentSpeed = FMath::Max((MaxWalkSpeed + SlideSpeed) * BonusFraction, MaxWalkSpeed);
 
     Velocity = SlideDirection * CurrentSpeed;
-
-    /*const float SpeedLoss = FMath::Min(CurrentSpeed, SlideBrakingDeceleration * DeltaTime);
-
-    if (CurrentSpeed > KINDA_SMALL_NUMBER)
-    {
-        Velocity -= Velocity.GetSafeNormal2D() * SpeedLoss;
-    }*/
 
     // Preserve the slide speed, but align its direction to the slope.
     const FVector FloorNormal = CurrentFloor.HitResult.ImpactNormal;
@@ -620,11 +651,18 @@ void UFPSCharacterMovementComponent::StopSlide(bool bForJump)
         return;
     }
 
+    // No jumping out of a slide without room to stand
+    if (bForJump && !HasRoomToStand())
+    {
+        return;
+    }
+
     // Is there enough space to end the slide?
     if (CharacterOwner && CharacterOwner->bIsCrouched)
     {
         bWantsToCrouch = false;
-        CharacterOwner->UnCrouch();
+        //CharacterOwner->UnCrouch();
+        UnCrouch(false);
 
         // If sliding is stopping for a jump, immediately change movement mode and jump.
         if (bForJump)

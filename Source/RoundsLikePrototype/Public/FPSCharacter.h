@@ -100,11 +100,12 @@ private:
 	FGameplayAbilitySpecHandle SenseAbilityHandle;
 
 #pragma region Bullet Jump
-private:
-	int32 MaxBulletJumps = 1;
 public:
 
-	UPROPERTY(BlueprintReadWrite, Category = "GAS|Abilities")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GAS|Abilities|BulletJump")
+	int32 MaxBulletJumps = 1;
+
+	UPROPERTY(BlueprintReadWrite, Category = "GAS|Abilities|BulletJump")
 	int32 BulletJumps = 0;
 
 	// Decrements bullet jump.

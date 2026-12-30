@@ -12,6 +12,7 @@ class UButton;
 class UHorizontalBox;
 class UImage;
 class UCanvasPanel;
+class UProgressBar;
 struct FBottlecapReturnLocation;
 
 UCLASS()
@@ -24,6 +25,9 @@ public:
 	#pragma region Widgets
 	UPROPERTY(meta = (BindWidget))
 	UCanvasPanel* MainCanvas;
+
+	UPROPERTY(meta = (BindWidget))
+	UProgressBar* SelectionTimer;
 
 	UPROPERTY(meta = (BindWidget))
 	UButton* SelectDraftButton;
@@ -110,15 +114,17 @@ public:
 	UFUNCTION()
 	void SetWidgetSelected(UUserWidget* InWidget, bool bIsSelected);
 
+	UFUNCTION()
+	void GrantAbilities();
+
 protected:
 
 	virtual void NativeConstruct() override;
 
-	UFUNCTION()
-	void FinishDraftClick();
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 	UFUNCTION()
-	void GrantAbilities();
+	void FinishDraftClick();
 
 private:
 

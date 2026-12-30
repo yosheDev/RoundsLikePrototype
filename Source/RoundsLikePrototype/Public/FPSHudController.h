@@ -46,6 +46,9 @@ public:
     UDraftingUI* GetDraftingWidget();
 
     UFUNCTION()
+    void ForceDraftEnd(bool ApplySelected);
+
+    UFUNCTION()
     UMatchStateDisplayWidget* GetMatchStateDisplayWidget();
 
     UFUNCTION()

@@ -30,10 +30,10 @@
 
 // CVAR for enabling/disabling trajectory traces.
 static TAutoConsoleVariable<bool> CVarBulletTraces(
-	TEXT("Bullet.Trajectory"),						// Name typed in the console
-	false,											// Default value
-	TEXT("Enables trajectory traces for bullets."), // Help/tooltip text
-	ECVF_Default									// Flags (e.g., ECVF_Cheat for cheat-only)
+	TEXT("Bullet.Trajectory"),
+	false,
+	TEXT("Enables trajectory traces for bullets."),
+	ECVF_Default
 );
 
 
@@ -92,6 +92,28 @@ void ABulletProjectile::BeginPlay()
 
 	// Activate main visual effect, containing mesh and particles.
 	NiagaraComponent->Activate(true);
+	FLinearColor ChosenColor = GetInstigator()->IsLocallyControlled() ? FriendlyColor : HostileColor;
+	NiagaraComponent->SetVariableLinearColor(FName("User.Color"), ChosenColor);
+
+	// If immortal snail, greatly increase life span of projectile.
+	if (IsValid(GetOwner()))
+	{
+		if (IsValid(GetOwner()->GetOwner()))
+		{
+			AActor* Shooter = GetOwner()->GetOwner(); //ABulletProjectile->AProjectileWeapon->AFPSCharacter
+			UAbilitySystemComponent* ShooterASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Shooter);
+
+			static const FGameplayTag ImmortalSnailTag = FGameplayTag::RequestGameplayTag(FName("AbilityDefinition.BulletEffects.ImmortalSnail"));
+
+			if (ShooterASC && ShooterASC->HasMatchingGameplayTag(ImmortalSnailTag))
+			{
+				if (HasAuthority())
+				{
+					SetLifeSpan(60.0f);
+				}
+			}
+		}
+	}
 }
 
 void ABulletProjectile::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

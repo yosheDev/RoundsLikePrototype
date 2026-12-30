@@ -16,6 +16,6 @@ class ROUNDSLIKEPROTOTYPE_API UTransitionSticker : public UUserWidget
 protected:
 	virtual void NativeConstruct() override;
 
-	UPROPERTY(meta = (BindWidget))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (BindWidget))
 	TObjectPtr<UImage> Image;
 };

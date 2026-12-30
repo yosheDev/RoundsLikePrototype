@@ -312,6 +312,14 @@ void AFPSPlayerController::Client_ShowDraftScreen_Implementation()
 	}
 }
 
+void AFPSPlayerController::Client_ForceDraftEnd_Implementation(bool ApplySelected)
+{
+	if (AFPSHudController* HUD = Cast<AFPSHudController>(GetHUD()))
+	{
+		HUD->ForceDraftEnd(ApplySelected);
+	}
+}
+
 void AFPSPlayerController::Client_SetCanSelectUI_Implementation(bool CanSelectUI)
 {
 	if (CanSelectUI)

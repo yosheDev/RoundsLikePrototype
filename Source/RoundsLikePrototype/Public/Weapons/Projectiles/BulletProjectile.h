@@ -8,6 +8,7 @@
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "Sound/SoundBase.h"
+#include "Math/Color.h"
 #include "Weapons/Projectiles/BulletSpec.h"
 #include "Weapons/Projectiles/ProjectileSpawnData.h"
 #include "GameplayEffectTypes.h"
@@ -53,6 +54,12 @@ public:
 	UFUNCTION()
 	float GetBulletTravelDistance() const;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FLinearColor FriendlyColor = FLinearColor(0.0f, 0.498f, 1.0f, 1.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FLinearColor HostileColor = FLinearColor(0.694f, 0.039f, 0.022f, 1.0f);
+	
 protected:
 
 	virtual void BeginPlay() override;

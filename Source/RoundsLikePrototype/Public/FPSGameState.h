@@ -157,6 +157,14 @@ public:
 
     #pragma endregion
 
+    #pragma region Music
+    protected:
+        UPROPERTY(ReplicatedUsing = OnRep_MusicTrackIndex)
+        int32 MusicTrackIndex = INDEX_NONE;
+
+        UFUNCTION()
+        void OnRep_MusicTrackIndex();
+    #pragma endregion
 public:
 
     AFPSPlayerState* GetCurrentLoserState();
@@ -178,7 +186,7 @@ public:
     void HandlePresentMatchState(bool IsFullPoint = false);
     #pragma endregion
 
-#pragma region Kill Slowdown
+    #pragma region Kill Slowdown
 public:
     // Called when a player gets a kill.
     UFUNCTION(BlueprintCallable, Category = "Kill Effects")
@@ -210,4 +218,15 @@ private:
 
     void UpdateKillSlowdown();
 #pragma endregion
+
+    #pragma region Draft Time Limit
+    public:
+        UPROPERTY(Replicated)
+        double DraftEndServerTime = 0.0;
+
+        UPROPERTY(Replicated)
+        float DraftDuration = 0.0f;
+
+        float GetDraftTimeNormalized() const;
+    #pragma endregion
 };

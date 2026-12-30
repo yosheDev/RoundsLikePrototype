@@ -4,6 +4,7 @@
 #include "FPSGameState.h"
 #include "FPSHudController.h"
 #include "Subsystems/MatchInstanceSubsystem.h"
+#include "Subsystems/MusicSubsystem.h"
 #include "Net/UnrealNetwork.h"
 #include "FPSPlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -23,6 +24,16 @@ AFPSGameState::AFPSGameState()
 void AFPSGameState::BeginPlay()
 {
     Super::BeginPlay();
+
+    if (HasAuthority())
+    {
+        if (UMusicSubsystem* MusicSubsystem = GetGameInstance()->GetSubsystem<UMusicSubsystem>())
+        {
+            // Clients get the OnRep which plays the music, call manually here so it runs on server too.
+            MusicTrackIndex = MusicSubsystem->GetOrPickTrackIndex(this);
+            OnRep_MusicTrackIndex();
+        }
+    }
 
     UpdateLocalLoadingScreen();
 }
@@ -55,6 +66,9 @@ void AFPSGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
     DOREPLIFETIME(AFPSGameState, PlayerOneRoundWins);
     DOREPLIFETIME(AFPSGameState, PlayerTwoRoundWins);
     DOREPLIFETIME(AFPSGameState, RoundWinHistory);
+    DOREPLIFETIME(AFPSGameState, DraftEndServerTime);
+    DOREPLIFETIME(AFPSGameState, DraftDuration);
+    DOREPLIFETIME(AFPSGameState, MusicTrackIndex);
 }
 
 void AFPSGameState::OnRep_PlayerOne()
@@ -71,6 +85,14 @@ void AFPSGameState::OnRep_PlayerTwo()
         *GetNameSafe(PlayerTwo));
 
     OnLobbyPlayerArrayChanged.Broadcast();
+}
+
+void AFPSGameState::OnRep_MusicTrackIndex()
+{
+    if (UMusicSubsystem* MusicSubsystem = GetGameInstance()->GetSubsystem<UMusicSubsystem>())
+    {
+        MusicSubsystem->PlayTrack(this, MusicTrackIndex);
+    }
 }
 
 void AFPSGameState::AddPlayerState(APlayerState* PlayerState)
@@ -392,3 +414,14 @@ void AFPSGameState::StopKillSlowdown()
     bKillSlowdownActive = false;
 }
 #pragma endregion
+
+float AFPSGameState::GetDraftTimeNormalized() const
+{
+    if (DraftDuration <= 0.0f)
+    {
+        return 0.0f;
+    }
+
+    const double TimeRemaining = DraftEndServerTime - GetServerWorldTimeSeconds();
+    return FMath::Clamp(static_cast<float>(TimeRemaining / DraftDuration), 0.0f, 1.0f);
+}

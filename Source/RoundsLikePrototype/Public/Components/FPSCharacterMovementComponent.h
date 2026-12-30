@@ -80,14 +80,11 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement|Slide")
     float SlideSpeed = 1200.0f;
 
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement|Slide")
-    float SlideBrakingDeceleration = 180.f;
+    UPROPERTY(EditDefaultsOnly, Category = "Slide")
+    float SlideSteeringRate = 0.0f;
 
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement|Slide")
-    float SlideFriction = 0.5f;
-
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement|Slide")
-    float SlideSteeringAcceleration = 500.f;
+    UPROPERTY(EditDefaultsOnly, Category = "Slide")
+    float TrappedSteeringRate = 90.0f;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement|Slide")
     float SlideCapsuleHalfHeight = 55.f;
@@ -109,6 +106,9 @@ public:
 
     UFUNCTION(BlueprintCallable, BlueprintPure, Category = "Movement|Slide")
     bool IsSliding() const;
+
+    UFUNCTION(BlueprintCallable, BlueprintPure, Category = "Movement|Slide")
+    bool HasRoomToStand() const;
 
     virtual void UpdateFromCompressedFlags(uint8 Flags) override;
 

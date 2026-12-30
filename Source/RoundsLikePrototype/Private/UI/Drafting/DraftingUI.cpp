@@ -4,11 +4,11 @@
 #include "UI/Drafting/DraftingUI.h"
 #include "UI/Drafting/AllocationWidgetIDInterface.h"
 #include "UI/Drafting/BottlecapReturnLocation.h"
-#include "FPSGameState.h"
 #include "Abilities/AbilityDefinitionHelper.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/GameStateBase.h"
 #include "FPSGameMode.h"
+#include "FPSGameState.h"
 #include "FPSPlayerController.h"
 #include "Subsystems/AbilityPoolSubsystem.h"
 #include "UI/Drafting/AbilityCard.h"
@@ -18,6 +18,7 @@
 #include "Components/Widget.h"
 #include "Components/TextBlock.h"
 #include "Components/CanvasPanel.h"
+#include "Components/ProgressBar.h"
 #include "UI/Drafting/DraftStatButton.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Blueprint/SlateBlueprintLibrary.h"
@@ -65,6 +66,18 @@ void UDraftingUI::NativeConstruct()
 
     StatTitleText->SetText(FText::GetEmpty());
     SkillDescriptionText->SetText(FText::GetEmpty());
+
+    SelectionTimer->SetVisibility(ESlateVisibility::HitTestInvisible);
+}
+
+void UDraftingUI::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+    Super::NativeTick(MyGeometry, InDeltaTime);
+
+    if (const AFPSGameState* FPSGameState = GetWorld()->GetGameState<AFPSGameState>())
+    {
+        SelectionTimer->SetPercent(FPSGameState->GetDraftTimeNormalized());
+    }
 }
 
 void UDraftingUI::InitializeBottlecapDefaultLocations()

@@ -9,6 +9,7 @@
 #include "FPSGameState.h"
 #include "Subsystems/AbilityPoolSubsystem.h"
 #include "Subsystems/SteamSessionSubsystem.h"
+#include "Subsystems/MusicSubsystem.h"
 #include "GameFramework/PlayerStart.h"
 
 #include "EngineUtils.h"
@@ -345,7 +346,7 @@ AActor* AFPSGameMode::ChoosePlayerStart_Implementation(AController* Player)
 void AFPSGameMode::SetMatchPhase(EMatchPhase NewPhase)
 {
 	FString PhaseString = UEnum::GetValueAsString(NewPhase);
-	GEngine->AddOnScreenDebugMessage(-1, 5.0f, FColor::Cyan, FString::Printf(TEXT("Set Match Phase To: [%s]"), *PhaseString));
+	//GEngine->AddOnScreenDebugMessage(-1, 5.0f, FColor::Cyan, FString::Printf(TEXT("Set Match Phase To: [%s]"), *PhaseString));
 
 	UE_LOG(LogTemp, Warning,
 		TEXT("SetMatchPhase: %s Authority=%d"),
@@ -676,14 +677,27 @@ void AFPSGameMode::BeginDraftNow()
 		return;
 	}
 
+	// Initialize Draft Phase
 	bHasStartedDraft = true;
-
 	FPSGameState->ResetPlayerRoundWins();
-
 	FPSGameState->EconomyComponent->InitializeBottlecapAllocations();
 	GenerateAbilityChoices();
+
+	// Start Draft Timer
+	FPSGameState->DraftDuration = DraftTimeLimit;
+	FPSGameState->DraftEndServerTime = FPSGameState->GetServerWorldTimeSeconds() + DraftTimeLimit;
+	GetWorldTimerManager().SetTimer(MatchTimerHandle, this, &AFPSGameMode::HandleDraftTimeExpired, DraftTimeLimit, false);
+
+	// Enter Draft Phase
 	SetMatchPhase(EMatchPhase::AbilityDraft);
 	SetPlayersControlEnabled(false);
+}
+
+void AFPSGameMode::HandleDraftTimeExpired()
+{
+	// Apply whatever abilities are currently selected.
+	Cast<AFPSPlayerController>(FPSGameState->CurrentLoserState->GetPlayerController())->Client_ForceDraftEnd(true);
+	FinishDraft();
 }
 
 void AFPSGameMode::PlayerFinishedDraft(AFPSPlayerController* PC)
@@ -692,13 +706,25 @@ void AFPSGameMode::PlayerFinishedDraft(AFPSPlayerController* PC)
 	{
 		if (PC->GetPlayerState<AFPSPlayerState>() == FPSGameState->CurrentLoserState)
 		{
-			FPSGameState->PlayerOneRoundWins = 0;
-			FPSGameState->PlayerTwoRoundWins = 0;
-
-			SetMatchPhase(EMatchPhase::RoundStarting);
-			bHasStartedDraft = false;
+			FinishDraft();
 		}
 	}
+}
+
+void AFPSGameMode::FinishDraft()
+{
+	if (FPSGameState->MatchPhase != EMatchPhase::AbilityDraft)
+	{
+		return;
+	}
+
+	GetWorldTimerManager().ClearTimer(MatchTimerHandle);
+
+	FPSGameState->PlayerOneRoundWins = 0;
+	FPSGameState->PlayerTwoRoundWins = 0;
+
+	SetMatchPhase(EMatchPhase::RoundStarting);
+	bHasStartedDraft = false;
 }
 #pragma endregion
 
@@ -726,6 +752,8 @@ void AFPSGameMode::EndMatch()
 		return;
 	}
 
+	GetWorldTimerManager().ClearTimer(MatchTimerHandle);
+
 	switch (MatchSubsystem->GetMatchSessionType())
 	{
 	case EMatchSessionType::Hosted:
@@ -744,6 +772,11 @@ void AFPSGameMode::EndMatch()
 
 void AFPSGameMode::ReturnToLobby()
 {
+	if (UMusicSubsystem* MusicSubsystem = GetGameInstance()->GetSubsystem<UMusicSubsystem>())
+	{
+		MusicSubsystem->StopMusic(0.0f);
+	}
+
 	if (!HasAuthority()) { return; }
 
 	UE_LOG(LogTemp, Log, TEXT("MatchLog: Returning to lobby."));
@@ -753,6 +786,11 @@ void AFPSGameMode::ReturnToLobby()
 
 void AFPSGameMode::ReturnToMainMenu()
 {
+	if (UMusicSubsystem* MusicSubsystem = GetGameInstance()->GetSubsystem<UMusicSubsystem>())
+	{
+		MusicSubsystem->StopMusic(0.0f);
+	}
+
 	if (!HasAuthority()) { return; }
 
 	USteamSessionSubsystem* SteamSubsystem = GetGameInstance()->GetSubsystem<USteamSessionSubsystem>();

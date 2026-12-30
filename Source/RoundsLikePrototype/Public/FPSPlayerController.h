@@ -29,6 +29,7 @@ public:
 	virtual void PreClientTravel(const FString& PendingURL, ETravelType TravelType, bool bIsSeamlessTravel) override;
 
 protected:
+
 	#pragma region Input System
 	/** Default input mapping contexts for players */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Input Mappings")
@@ -65,7 +66,6 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Player")
 	FName PlayerPawnTag = FName("Player");
 	
-	
 public:
 	UFUNCTION(BlueprintCallable, Client, Reliable)
 	void Client_SetInputEnabled(bool bIsEnabled);
@@ -75,6 +75,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Client, Reliable)
 	void Client_ShowDraftScreen();
+
+	UFUNCTION(BlueprintCallable, Client, Reliable)
+	void Client_ForceDraftEnd(bool ApplySelected = true);
 
 	UFUNCTION(BlueprintCallable, Client, Reliable)
 	void Client_SetCanSelectUI(bool CanSelectUI);
