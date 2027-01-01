@@ -512,11 +512,25 @@ void AFPSGameMode::OnPlayerDefeated(APlayerController* Loser)
 	// Assign loser.
 	FPSGameState->CurrentLoserState = LosingPlayer;
 
-	UE_LOG(LogTemp, Log,
-		TEXT("MatchLog: LosingPlayer: %s | PlayerOne: %s | PlayerTwo: %s"),
-		*GetNameSafe(LosingPlayer),
-		*GetNameSafe(FPSGameState->PlayerOne),
-		*GetNameSafe(FPSGameState->PlayerTwo));
+	#pragma region Create Snapshot of PlayerName and send to the MatchInstanceSubsystem.
+	UMatchInstanceSubsystem* MatchSubsystem = GetGameInstance()->GetSubsystem<UMatchInstanceSubsystem>();
+
+	if (MatchSubsystem)
+	{
+		FMatchData CopyData = MatchSubsystem->GetMatchData();
+		if (FPSGameState->CurrentLoserState == FPSGameState->PlayerOne)
+		{
+			CopyData.PlayerOneName = FPSGameState->CurrentLoserState->GetPlayerName();
+		}
+		else if (FPSGameState->CurrentLoserState == FPSGameState->PlayerTwo)
+		{
+			CopyData.PlayerTwoName = FPSGameState->CurrentLoserState->GetPlayerName();
+		}
+		MatchSubsystem->SetMatchData(CopyData);
+	}
+	#pragma endregion
+
+	UE_LOG(LogTemp, Log, TEXT("MatchLog: LosingPlayer: %s | PlayerOne: %s | PlayerTwo: %s"), *GetNameSafe(LosingPlayer), *GetNameSafe(FPSGameState->PlayerOne), *GetNameSafe(FPSGameState->PlayerTwo));
 
 	if (!IsValid(LosingPlayer) ||
 		!IsValid(FPSGameState->PlayerOne) ||

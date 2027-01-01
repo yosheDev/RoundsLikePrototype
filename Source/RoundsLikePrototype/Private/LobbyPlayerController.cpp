@@ -25,9 +25,6 @@ void ALobbyPlayerController::BeginPlay()
         return;
     }
 
-    // Set reference to this players Steam nickname. Eventually this sets the replicated value in PlayerState.
-    Server_SetPlayerDisplayName(SteamSubsystem->GetLocalPlayerNickname());
-
     if (SteamSubsystem->IsCurrentSessionMatchmaking())
     {
         MatchmakingLobbyWidget = CreateWidget<UUserWidget>(this, MatchmakingLobbyWidgetClass);
@@ -49,18 +46,6 @@ void ALobbyPlayerController::BeginPlay()
     
 
     
-}
-
-void ALobbyPlayerController::Server_SetPlayerDisplayName_Implementation(const FString& DisplayName)
-{
-    AFPSPlayerState* FPSPlayerState = GetPlayerState<AFPSPlayerState>();
-
-    if (!IsValid(FPSPlayerState))
-    {
-        return;
-    }
-
-    FPSPlayerState->SetPlayerDisplayName(DisplayName);
 }
 
 void ALobbyPlayerController::ServerRequestStartMatch_Implementation()

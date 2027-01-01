@@ -165,6 +165,7 @@ public:
         UFUNCTION()
         void OnRep_MusicTrackIndex();
     #pragma endregion
+
 public:
 
     AFPSPlayerState* GetCurrentLoserState();

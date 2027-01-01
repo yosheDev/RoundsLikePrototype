@@ -8,6 +8,7 @@
 #include "AmmoRadialSlider.generated.h"
 
 class URadialSlider;
+class UImage;
 
 UCLASS()
 class ROUNDSLIKEPROTOTYPE_API UAmmoRadialSlider : public UUserWidget
@@ -23,12 +24,20 @@ protected:
 
 public:
 
-	UPROPERTY(meta = (BindWidget))
+	/*UPROPERTY(meta = (BindWidget))
 	URadialSlider* CurrentAmmoSlider;
 
 	UPROPERTY(meta = (BindWidget))
 	URadialSlider* AmmoRegenSlider;
 
 	UPROPERTY(meta = (BindWidget))
-	URadialSlider* BackgroundSlider;
+	URadialSlider* BackgroundSlider;*/
+
+	UPROPERTY(meta = (BindWidget))
+	UImage* AmmoRingImage;
+
+protected:
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> AmmoRingMaterial;
 };

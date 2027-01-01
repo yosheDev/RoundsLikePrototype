@@ -548,25 +548,7 @@ void ABulletProjectile::DestroyUponHitCollision()
 			AActor* Shooter = GetOwner()->GetOwner(); //ABulletProjectile->AProjectileWeapon->AFPSCharacter
 			UAbilitySystemComponent* ShooterASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Shooter);
 
-			#pragma region Stinkbomb Skill
-			static const FGameplayTag SpawnGasCloudTag = FGameplayTag::RequestGameplayTag(FName("AbilityDefinition.BulletEffects.Stinkbomb"));
-
-			if (ShooterASC && ShooterASC->HasMatchingGameplayTag(SpawnGasCloudTag))
-			{
-				if (HasAuthority())
-				{
-					FActorSpawnParameters SpawnParams;
-					SpawnParams.Owner = Shooter;
-					SpawnParams.Instigator = Cast<APawn>(Shooter);
-
-					GetWorld()->SpawnActor<APeriodicVolumeDamage>(
-						StinkbombActorClass,
-						GetActorLocation(),
-						FRotator::ZeroRotator,
-						SpawnParams);
-				}
-			}
-			#pragma endregion
+			SpawnStinkCloud();
 
 			#pragma region Explosive Bullets Skill
 			static const FGameplayTag SpawnExplosionTag = FGameplayTag::RequestGameplayTag(FName("AbilityDefinition.BulletEffects.ExplosiveRounds"));
@@ -727,6 +709,30 @@ void ABulletProjectile::OnIncantationSystemLoaded()
 	);
 	//*InBulletData.BulletSpec.BulletSize
 	SpawnedIncantationVFXComponent->SetFloatParameter(FName("ActorScale"), (NiagaraComponent->GetRelativeScale3D().X * BulletData.BulletSpec.BulletSize * IncantationScaleCoefficient * 1.1f)); // The literal is to give players more leeway.
+}
+
+void ABulletProjectile::SpawnStinkCloud()
+{
+	AActor* Shooter = GetOwner()->GetOwner(); //ABulletProjectile->AProjectileWeapon->AFPSCharacter
+	UAbilitySystemComponent* ShooterASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Shooter);
+
+	static const FGameplayTag SpawnGasCloudTag = FGameplayTag::RequestGameplayTag(FName("AbilityDefinition.BulletEffects.Stinkbomb"));
+
+	if (ShooterASC && ShooterASC->HasMatchingGameplayTag(SpawnGasCloudTag))
+	{
+		if (HasAuthority())
+		{
+			FActorSpawnParameters SpawnParams;
+			SpawnParams.Owner = Shooter;
+			SpawnParams.Instigator = Cast<APawn>(Shooter);
+
+			GetWorld()->SpawnActor<APeriodicVolumeDamage>(
+				StinkbombActorClass,
+				GetActorLocation(),
+				FRotator::ZeroRotator,
+				SpawnParams);
+		}
+	}
 }
 
 #pragma region Audio

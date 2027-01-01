@@ -6,6 +6,7 @@
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
 #include "EngineUtils.h" // For TActorRange
+#include "GameFramework/PlayerState.h"
 #include "InputMappingContext.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/PlayerStart.h"
@@ -17,6 +18,8 @@
 #include "EnhancedInputComponent.h"
 #include "FPSGameState.h"
 #include "FPSGameMode.h"
+#include "Subsystems/SteamSessionSubsystem.h"
+#include "Subsystems/MatchInstanceSubsystem.h"
 #include "RoundsLikePrototype.h"
 
 void AFPSPlayerController::BeginPlay()
@@ -24,6 +27,15 @@ void AFPSPlayerController::BeginPlay()
 	Super::BeginPlay();
 	PlayerCharacter = Cast<AFPSCharacter>(GetPawn());
 	SetupMappingContexts(); // Set up Mapping Contexts
+
+	SubmitSteamDisplayName();
+}
+
+void AFPSPlayerController::OnRep_PlayerState()
+{
+	Super::OnRep_PlayerState();
+
+	SubmitSteamDisplayName();
 }
 
 void AFPSPlayerController::PreClientTravel(const FString& PendingURL, ETravelType TravelType, bool bIsSeamlessTravel)
@@ -106,6 +118,8 @@ void AFPSPlayerController::Client_OnMatchPhaseChanged_Implementation(EMatchPhase
 		{
 			/* Perform and finish any animations, sequences, UI, etc. before calling ServerNotifyRoundEndComplete(). */
 			
+			Server_SaveSteamDisplayNameSnapshot();
+
 			Server_NotifyRoundEndComplete();
 			break;
 		}
@@ -300,6 +314,15 @@ void AFPSPlayerController::Server_PlayHurtFX_Implementation()
 	Cast<AFPSCharacter>(GetPawn())->Multicast_PlayHurtFX();
 }
 
+void AFPSPlayerController::Server_SetSteamDisplayName_Implementation(const FString& SteamDisplayName)
+{
+	if (!PlayerState || SteamDisplayName.IsEmpty())
+	{
+		return;
+	}
+
+	PlayerState->SetPlayerName(SteamDisplayName);
+}
 
 #pragma endregion
 
@@ -404,4 +427,38 @@ void AFPSPlayerController::Client_PlaySoundEffect_Implementation(USoundBase* Sou
 			true
 		);
 	}
+}
+
+void AFPSPlayerController::SubmitSteamDisplayName()
+{
+	if (!IsLocalController() || !PlayerState)
+	{
+		return;
+	}
+
+	USteamSessionSubsystem* SteamSubsystem = GetGameInstance()->GetSubsystem<USteamSessionSubsystem>();
+
+	if (!SteamSubsystem){ return; }
+
+	const FString SteamName = SteamSubsystem->GetLocalPlayerNickname();
+
+	if (SteamName.IsEmpty())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("PlayerController: Could not retrieve Steam nickname."));
+		return;
+	}
+
+	if (HasAuthority())
+	{
+		PlayerState->SetPlayerName(SteamName);
+	}
+	else
+	{
+		Server_SetSteamDisplayName(SteamName);
+	}
+}
+
+void AFPSPlayerController::Server_SaveSteamDisplayNameSnapshot_Implementation()
+{
+	
 }

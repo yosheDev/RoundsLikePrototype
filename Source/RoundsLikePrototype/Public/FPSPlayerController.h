@@ -28,9 +28,11 @@ public:
 
 	virtual void PreClientTravel(const FString& PendingURL, ETravelType TravelType, bool bIsSeamlessTravel) override;
 
+	virtual void OnRep_PlayerState() override;
+
 protected:
 
-	#pragma region Input System
+	#pragma region Input Actions
 	/** Default input mapping contexts for players */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input|Input Mappings")
 	TArray<UInputMappingContext*> DefaultInputMappingContexts;
@@ -62,22 +64,25 @@ protected:
 
 	#pragma endregion
 
-	/** Tag to grant the possessed pawn to flag it as the player */
 	UPROPERTY(EditAnywhere, Category = "Player")
 	FName PlayerPawnTag = FName("Player");
 	
 public:
-	UFUNCTION(BlueprintCallable, Client, Reliable)
-	void Client_SetInputEnabled(bool bIsEnabled);
+
+	#pragma region Input Public
 
 	UFUNCTION(BlueprintCallable)
 	void SetInputEnabled(bool bIsEnabled);
 
 	UFUNCTION(BlueprintCallable, Client, Reliable)
-	void Client_ShowDraftScreen();
+	void Client_SetInputEnabled(bool bIsEnabled);
+
+	#pragma endregion
+
+	#pragma region UI Display
 
 	UFUNCTION(BlueprintCallable, Client, Reliable)
-	void Client_ForceDraftEnd(bool ApplySelected = true);
+	void Client_ShowDraftScreen();
 
 	UFUNCTION(BlueprintCallable, Client, Reliable)
 	void Client_SetCanSelectUI(bool CanSelectUI);
@@ -85,17 +90,8 @@ public:
 	UFUNCTION(BlueprintCallable)
 	void SetDisplayHUD(bool bCanDisplay);
 
-	UFUNCTION(BlueprintCallable, Server, Reliable)
-	void Server_NotifyRoundEndComplete();
-
-	UFUNCTION(BlueprintCallable, Server, Reliable)
-	void Server_FinishedDraft();
-
 	UFUNCTION(Server, Reliable)
 	void Server_SetHoveredStat(int32 WidgetID);
-
-	UFUNCTION(BlueprintCallable, Client, Reliable)
-	void Client_OnMatchPhaseChanged(EMatchPhase NewPhase);
 
 	UFUNCTION(BlueprintCallable, Client, Reliable)
 	void Client_ResetPresentationRoundWinsDisplay();
@@ -106,18 +102,43 @@ public:
 	UFUNCTION(BlueprintCallable, Server, Reliable)
 	void Server_NotifyMatchStateDisplayComplete();
 
-	UFUNCTION(BlueprintCallable, Server, Reliable)
-	void Server_PlayHurtFX();
+	#pragma endregion
 
-	// Screen-loading animation finished.
+	#pragma region Match State
+
+	UFUNCTION(BlueprintCallable, Client, Reliable)
+	void Client_ForceDraftEnd(bool ApplySelected = true);
+
+	UFUNCTION(BlueprintCallable, Server, Reliable)
+	void Server_NotifyRoundEndComplete();
+
+	UFUNCTION(BlueprintCallable, Server, Reliable)
+	void Server_FinishedDraft();
+
+	UFUNCTION(BlueprintCallable, Client, Reliable)
+	void Client_OnMatchPhaseChanged(EMatchPhase NewPhase);
+
 	UFUNCTION(BlueprintCallable, Server, Reliable)
 	void Server_NotifyLoadingAnimationFinished(EMatchLoadingScreenPhase FinishedPhase);
 
 	UFUNCTION(Client, Reliable)
 	void ClientReturnToMainMenu();
 
+	#pragma endregion
+
+	UFUNCTION(BlueprintCallable, Server, Reliable)
+	void Server_PlayHurtFX();
+
 	UFUNCTION(Client, Reliable)
 	void Client_PlaySoundEffect(USoundBase* Sound, bool bIs2D = true);
+
+	UFUNCTION(Server, Reliable)
+	void Server_SetSteamDisplayName(const FString& SteamDisplayName);
+
+	void SubmitSteamDisplayName();
+
+	UFUNCTION(Server, Reliable)
+	void Server_SaveSteamDisplayNameSnapshot();
 
 protected:
 	#pragma region Input Functions

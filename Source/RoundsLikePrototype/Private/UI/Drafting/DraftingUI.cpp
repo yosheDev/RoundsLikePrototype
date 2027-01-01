@@ -68,6 +68,8 @@ void UDraftingUI::NativeConstruct()
     SkillDescriptionText->SetText(FText::GetEmpty());
 
     SelectionTimer->SetVisibility(ESlateVisibility::HitTestInvisible);
+
+    DraftingPlayerText->SetText(FText::FromString(Cast<AFPSGameState>(GetWorld()->GetGameState())->CurrentLoserState->GetPlayerName()));
 }
 
 void UDraftingUI::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)

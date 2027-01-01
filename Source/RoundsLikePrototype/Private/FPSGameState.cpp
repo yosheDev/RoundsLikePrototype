@@ -278,6 +278,8 @@ void AFPSGameState::UpdateMatchSubsystem()
     NewData.PlayerTwoRoundWins = PlayerTwoRoundWins;
     NewData.PlayerOneId = IsValid(PlayerOne) ? PlayerOne->GetPlayerId() : MatchSubsystem->MatchData.PlayerOneId;
     NewData.PlayerTwoId = IsValid(PlayerTwo) ? PlayerTwo->GetPlayerId() : MatchSubsystem->MatchData.PlayerTwoId;
+    NewData.PlayerOneName = MatchSubsystem->MatchData.PlayerOneName;
+    NewData.PlayerTwoName = MatchSubsystem->MatchData.PlayerTwoName;
     NewData.RoundWinHistory = RoundWinHistory;
 
     MatchSubsystem->SetMatchData(NewData);

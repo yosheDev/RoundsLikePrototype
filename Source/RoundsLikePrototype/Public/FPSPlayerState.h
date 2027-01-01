@@ -33,10 +33,6 @@ class ROUNDSLIKEPROTOTYPE_API AFPSPlayerState : public APlayerState
 	GENERATED_BODY()
 	
 public:
-	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Player")
-	FString PlayerDisplayName;
-
-	void SetPlayerDisplayName(const FString& NewName);
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = Abilities)
 	TObjectPtr<UFPSAbilitySystemComponent> FPSAbilitySystemComponent;

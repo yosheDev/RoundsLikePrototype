@@ -168,7 +168,7 @@ protected:
 	UFUNCTION()
 	void OnRep_BulletData();
 
-#pragma region Incantation
+	#pragma region Incantation
 protected:
 	// The scale coefficient for the incantation ability.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon | Skills")
@@ -177,9 +177,9 @@ protected:
 private:
 	// When IncantationSystem is done loading from memory. Used to spawn and attach to projectile.
 	void OnIncantationSystemLoaded();
-#pragma endregion
+	#pragma endregion
 
-#pragma region Bubble Bullets
+	#pragma region Bubble Bullets
 protected:
 	// Stores if bullet is a bubble bullet or not.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
@@ -188,7 +188,13 @@ protected:
 	// Stores the initial speed so that is can be used for calculations after ArcDistance.
 	UPROPERTY(VisibleAnywhere)
 	float InitialTrajectorySpeed = 0.0f;
-#pragma endregion
+	#pragma endregion
+
+	#pragma region Stinkbomb
+	protected:
+		void SpawnStinkCloud();
+
+	#pragma endregion
 public:
 
 	//	TODO: When I was trying to make stuff work, I ended up needing the UGameplayEffect here and not just the handle...Why? How bad is this? Can I avoid it?
